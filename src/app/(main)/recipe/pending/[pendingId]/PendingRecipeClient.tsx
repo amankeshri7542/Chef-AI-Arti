@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GeneratedRecipe } from '@/lib/generate-recipe';
 import { getIngredientEmoji } from '@/lib/emoji';
 import Icon from '@/components/editorial/Icon';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
+import CookingMode, { type CookIngredient, type CookCloseReason } from '@/components/CookingMode';
+import { haptic } from '@/lib/haptics';
 
 interface CookResult {
   promoted?: boolean;
@@ -28,6 +30,22 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CookResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cookOpen, setCookOpen] = useState(false);
+  const resultRef = useRef<HTMLElement>(null);
+
+  // Stable, sorted copies — Cook Mode parses these once per recipe.
+  const sortedSteps = useMemo(() => [...recipe.steps].sort((a, b) => a.step - b.step), [recipe.steps]);
+  const cookIngredients = useMemo<CookIngredient[]>(
+    () => recipe.ingredients.map((ing) => ({ name: ing.name, prep: ing.prep, qty: ing.qty_desi ?? '' })),
+    [recipe.ingredients],
+  );
+
+  function handleCookClose(reason: CookCloseReason) {
+    setCookOpen(false);
+    if (reason === 'finished') {
+      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+    }
+  }
 
   async function handleCooked() {
     setLoading(true);
@@ -90,6 +108,21 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
           </div>
         )}
 
+        {/* Cook Mode entry */}
+        {sortedSteps.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic('tap');
+              setCookOpen(true);
+            }}
+            className="r-cta tap-spring"
+            aria-haspopup="dialog"
+          >
+            <Icon name="flame" size={20} color="#fff" /> Cooking shuru karein
+          </button>
+        )}
+
         <Divider />
 
         {/* Ingredients */}
@@ -110,7 +143,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         <section>
           <SectionHead over="Vidhi" title="Kaise banayein" style={{ marginBottom: 14 }} />
           <div className="flex flex-col" style={{ gap: 10 }}>
-            {[...recipe.steps].sort((a, b) => a.step - b.step).map((s) => (
+            {sortedSteps.map((s) => (
               <div key={s.step} className="r-card" style={{ padding: '14px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <span style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: 'var(--hero)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{s.step}</span>
                 <div style={{ flex: 1 }}>
@@ -125,7 +158,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         </section>
 
         {/* Cook action / result */}
-        <section style={{ marginTop: 8, marginBottom: 16 }}>
+        <section ref={resultRef} style={{ marginTop: 8, marginBottom: 16, scrollMarginTop: 80 }}>
           {!result ? (
             <>
               <button type="button" disabled={loading} onClick={handleCooked} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
@@ -158,6 +191,19 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
           )}
         </section>
       </div>
+
+      {/* Full-screen Cook Mode — finishing runs this page's own "Bana liya!" */}
+      <CookingMode
+        open={cookOpen}
+        recipeId={`pending-${pendingId}`}
+        recipeName={recipe.name_hinglish}
+        steps={sortedSteps}
+        ingredients={cookIngredients}
+        onFinish={() => {
+          if (!result && !loading) void handleCooked();
+        }}
+        onClose={handleCookClose}
+      />
     </div>
   );
 }
