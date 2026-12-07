@@ -3,6 +3,7 @@ import type { ChatSession, RateLimitAction } from '@/types/index';
 import { chatCompletion, SUMMARY_MODEL } from '@/lib/openai';
 import type OpenAI from 'openai';
 import { RATE_LIMITS } from '@/lib/rate-limits';
+import { istDateString } from '@/lib/ist-date';
 
 export { RATE_LIMITS };
 
@@ -40,6 +41,27 @@ export async function checkRateLimit(
 }
 
 /**
+ * Give one use back — call when the paid AI call itself failed after
+ * checkRateLimit() already counted it, so the user isn't charged quota for
+ * our error. DECR, floored at 0. Never throws (a refund failing must not mask
+ * the original error).
+ */
+export async function refundRateLimit(userId: string, action: RateLimitAction): Promise<void> {
+  try {
+    const key = rateLimitKey(userId, action);
+    const count = await redis.decr(key);
+    if (count < 0) {
+      // Key had expired/never existed — put it back to 0 and give it the
+      // normal end-of-day expiry so it doesn't linger.
+      await redis.incrby(key, -count);
+      await redis.expireat(key, midnightUnixSeconds());
+    }
+  } catch (err) {
+    console.error('[redis] refundRateLimit failed:', err);
+  }
+}
+
+/**
  * Returns how many uses remain today for UI display.
  * Returns the full limit if the key doesn't exist yet (no uses today).
  */
@@ -67,6 +89,40 @@ export async function claimWebhookEvent(eventId: string): Promise<boolean> {
     ex: 7 * 24 * 60 * 60,
   });
   return res === 'OK';
+}
+
+/**
+ * Undo claimWebhookEvent — call when processing failed so that Razorpay's
+ * retry of the same event is processed instead of skipped as a duplicate.
+ */
+export async function releaseWebhookEvent(eventId: string): Promise<void> {
+  try {
+    await redis.del(`webhook:razorpay:${eventId}`);
+  } catch (err) {
+    console.error('[redis] releaseWebhookEvent failed:', err);
+  }
+}
+
+/**
+ * Once-per-day guard for "Bana liya" logging. Returns true the FIRST time a
+ * given user logs a given recipe on an IST calendar day, false on repeats.
+ * SET NX + 36h TTL (covers the whole IST day whatever time it was set).
+ */
+export async function claimDailyCook(userUuid: string, recipeId: string): Promise<boolean> {
+  const res = await redis.set(`cooked:${userUuid}:${recipeId}:${istDateString()}`, '1', {
+    nx: true,
+    ex: 36 * 60 * 60,
+  });
+  return res === 'OK';
+}
+
+/** Release the daily cook claim (when the DB insert failed, so a retry works). */
+export async function releaseDailyCook(userUuid: string, recipeId: string): Promise<void> {
+  try {
+    await redis.del(`cooked:${userUuid}:${recipeId}:${istDateString()}`);
+  } catch {
+    // best effort
+  }
 }
 
 /**
@@ -105,9 +161,16 @@ function chatSessionKey(userId: string): string {
  */
 export async function getChatSession(userId: string): Promise<ChatSession | null> {
   try {
-    const raw = await redis.get<string>(chatSessionKey(userId));
+    // Upstash auto-deserialises JSON values on read, so `raw` is usually
+    // already an object. JSON.parse on an object threw → caught → null, which
+    // silently reset the chat memory on every message. Handle both shapes.
+    const raw = await redis.get<ChatSession | string>(chatSessionKey(userId));
     if (!raw) return null;
-    return JSON.parse(raw) as ChatSession;
+    const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as ChatSession;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.recent_messages)) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }

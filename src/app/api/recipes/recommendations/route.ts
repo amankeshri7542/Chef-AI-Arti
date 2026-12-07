@@ -2,9 +2,11 @@ import { auth } from '@clerk/nextjs/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
 import type { Recipe, DietType } from '@/types/index';
+import { dietAllowList, regionOriginsFor } from '@/lib/personalization';
 
-// Regions where a soft vector boost is sufficient; these have large recipe counts.
-const PAN_REGIONS = new Set([
+// North-Indian region_origin values — the library is mostly these, so users
+// whose region maps only onto them don't need a "regional guarantee" group.
+const NORTH_ORIGINS = new Set([
   'pan-north-indian', 'UP', 'Bihar', 'Punjab', 'Haryana',
   'Rajasthan', 'MP', 'Delhi-NCR', 'Jharkhand', 'Uttarakhand',
 ]);
@@ -44,11 +46,10 @@ interface HistoryRow {
 function applyDietFilter<
   T extends { eq: (col: string, val: string) => T; in: (col: string, vals: string[]) => T },
 >(q: T, dietType: DietType | null): T {
-  // veg/vegan/jain → veg only (vegan/jain treated as veg for now);
-  // eggetarian → veg + eggetarian; non-veg → everything.
-  if (dietType === 'eggetarian') return q.in('diet_type', ['veg', 'eggetarian']);
-  if (dietType === 'non-veg' || dietType === null) return q;
-  return q.eq('diet_type', 'veg');
+  // Guests (null) → unfiltered. Signed-in → shared allow-list
+  // (veg/vegan/jain → veg; eggetarian → veg+egg; non-veg → all three).
+  if (dietType === null) return q;
+  return q.in('diet_type', dietAllowList(dietType));
 }
 
 async function popularGroup(
@@ -90,6 +91,8 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ groups: [await popularGroup(supabase, null)] });
     }
+    // Signed-in users are always diet-filtered; a missing diet is treated as veg.
+    const userDiet: DietType = user.diet_type ?? 'veg';
 
     // ── Last 10 cooks joined to recipe basics ────────────────────────────────
     const { data: history } = await supabase
@@ -104,7 +107,7 @@ export async function GET(request: NextRequest) {
 
     const rows = history ?? [];
     if (rows.length === 0) {
-      return NextResponse.json({ groups: [await popularGroup(supabase, user.diet_type)] });
+      return NextResponse.json({ groups: [await popularGroup(supabase, userDiet)] });
     }
 
     // Last 3 DISTINCT cooked recipes (most recent first)
@@ -119,7 +122,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (baseRecipes.length === 0) {
-      return NextResponse.json({ groups: [await popularGroup(supabase, user.diet_type)] });
+      return NextResponse.json({ groups: [await popularGroup(supabase, userDiet)] });
     }
 
     const excludeList = `(${recentIds.join(',')})`;
@@ -136,7 +139,7 @@ export async function GET(request: NextRequest) {
           .or(
             `category.eq.${base.category},region_origin.eq.${base.region_origin},spice_level.eq.${base.spice_level}`,
           );
-        q = applyDietFilter(q, user.diet_type);
+        q = applyDietFilter(q, userDiet);
         if (user.is_vrat_mode) q = q.eq('is_vrat_friendly', true);
 
         // Over-fetch a bit so cross-group dedup still leaves up to 3 per group
@@ -179,10 +182,15 @@ export async function GET(request: NextRequest) {
     // check if their region is already represented in the existing groups.
     // If not, append a "Aapke region ke recipes" group so they always see
     // at least some regional content, even if they've never cooked those dishes.
+    // Onboarding stores buckets ('UP-Bihar', 'south-indian', 'any'); recipes
+    // store region_origin values — map through regionOriginsFor().
     const preferredRegion = user.preferred_region;
-    if (preferredRegion && !PAN_REGIONS.has(preferredRegion)) {
+    const regionOrigins = regionOriginsFor(preferredRegion);
+    const needsGuarantee = regionOrigins.some((o) => !NORTH_ORIGINS.has(o));
+    if (needsGuarantee) {
+      const originSet = new Set<string>(regionOrigins);
       const alreadyCovered = groups.some((g) =>
-        g.recipes.some((r) => r.region_origin === preferredRegion),
+        g.recipes.some((r) => originSet.has(r.region_origin)),
       );
       if (!alreadyCovered) {
         let rq = supabase
@@ -190,8 +198,8 @@ export async function GET(request: NextRequest) {
           .select('*')
           .eq('source', 'curated')
           .eq('reported_count', 0)
-          .eq('region_origin', preferredRegion);
-        rq = applyDietFilter(rq, user.diet_type);
+          .in('region_origin', regionOrigins);
+        rq = applyDietFilter(rq, userDiet);
         if (user.is_vrat_mode) rq = rq.eq('is_vrat_friendly', true);
         const { data: rdata } = await rq
           .order('cooked_count', { ascending: false })

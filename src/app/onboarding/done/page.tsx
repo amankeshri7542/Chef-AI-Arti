@@ -1,29 +1,8 @@
 import { auth } from '@clerk/nextjs/server';
 import { createServerClient } from '@/lib/supabase';
 import DoneClient from './DoneClient';
-import type { Recipe, RegionOrigin, User } from '@/types/index';
-
-// Onboarding stores broad region buckets; recipes use granular region_origin.
-// Map the bucket → the region_origin values we want to match against.
-// Includes both old compound buckets (UP-Bihar) and new direct slugs (south-indian).
-const REGION_MAP: Record<string, RegionOrigin[]> = {
-  'UP-Bihar': ['UP', 'Bihar', 'Jharkhand'],
-  'Delhi-NCR': ['Delhi-NCR'],
-  'Punjab-Haryana': ['Punjab', 'Haryana'],
-  'Rajasthan-MP': ['Rajasthan', 'MP'],
-  // Direct onboarding slugs that match region_origin exactly
-  'south-indian': ['south-indian'],
-  'bengali': ['bengali', 'Bengal'],
-  'gujarati': ['gujarati'],
-  'maharashtrian': ['maharashtrian'],
-  // Individual state slugs (newer onboarding)
-  'UP': ['UP'],
-  'Bihar': ['Bihar'],
-  'Punjab': ['Punjab'],
-  'Haryana': ['Haryana'],
-  'Rajasthan': ['Rajasthan'],
-  'MP': ['MP'],
-};
+import type { Recipe, User } from '@/types/index';
+import { dietAllowList, regionOriginsFor } from '@/lib/personalization';
 
 export default async function OnboardingDonePage() {
   const { userId } = await auth();
@@ -42,24 +21,26 @@ export default async function OnboardingDonePage() {
     region = data?.preferred_region ?? null;
   }
 
-  const regionOrigins = region ? (REGION_MAP[region] ?? null) : null;
+  // Onboarding bucket → recipe region_origin values ('any'/null → none).
+  const regionOrigins = regionOriginsFor(region);
 
-  // Diet filter: veg users see veg only; non-veg/eggetarian users eat veg too.
-  const dietMatch =
-    diet === 'veg' ? ['veg'] : diet ? ['non-veg', 'eggetarian', 'veg'] : null;
+  // Shared diet allow-list: veg/vegan/jain → veg only (jain/vegan used to get
+  // non-veg here); eggetarian → veg+egg; non-veg → all. A signed-in user with
+  // no diet yet is treated as veg; only a missing session goes unfiltered.
+  const dietMatch: string[] | null = userId ? dietAllowList(diet) : null;
 
   let recipes: Recipe[] = [];
 
   // Step 1 — GUARANTEED regional slot: up to 2 recipes from the user's region.
   // Separate query so region isn't drowned out by higher-cooked pan-north-indian rows.
-  if (dietMatch && regionOrigins && regionOrigins.length > 0) {
-    let q = supabase
+  if (dietMatch && regionOrigins.length > 0) {
+    const { data } = await supabase
       .from('recipes')
       .select('*')
       .eq('source', 'curated')
+      .eq('reported_count', 0)
       .in('diet_type', dietMatch)
-      .in('region_origin', regionOrigins);
-    const { data } = await q
+      .in('region_origin', regionOrigins)
       .order('cooked_count', { ascending: false })
       .limit(2)
       .returns<Recipe[]>();
@@ -76,6 +57,7 @@ export default async function OnboardingDonePage() {
       .from('recipes')
       .select('*')
       .eq('source', 'curated')
+      .eq('reported_count', 0)
       .eq('region_origin', 'pan-north-indian');
     if (dietMatch) fb = fb.in('diet_type', dietMatch);
     const { data } = await fb
@@ -90,12 +72,15 @@ export default async function OnboardingDonePage() {
     }
   }
 
-  // Step 3 — Fallback: any curated top 3 if still short (e.g. no diet set).
+  // Step 3 — Fallback: any curated top 3 if still short (still diet-safe).
   if (recipes.length === 0) {
-    const { data } = await supabase
+    let anyQ = supabase
       .from('recipes')
       .select('*')
       .eq('source', 'curated')
+      .eq('reported_count', 0);
+    if (dietMatch) anyQ = anyQ.in('diet_type', dietMatch);
+    const { data } = await anyQ
       .order('cooked_count', { ascending: false })
       .limit(3)
       .returns<Recipe[]>();

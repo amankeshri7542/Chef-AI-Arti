@@ -1,6 +1,7 @@
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
+import { isPaid } from '@/lib/subscription';
 
 export async function POST() {
   // 1. Auth
@@ -12,7 +13,7 @@ export async function POST() {
   // 2. Get user from Supabase
   const { data: user, error: userErr } = await supabase
     .from('users')
-    .select('id, subscription_status')
+    .select('id, subscription_status, subscription_ends_at')
     .eq('clerk_user_id', userId)
     .single();
 
@@ -21,7 +22,7 @@ export async function POST() {
   }
 
   // 3. Already paid check
-  if (user.subscription_status === 'paid') {
+  if (isPaid(user)) {
     return NextResponse.json(
       { error: 'Aap already premium member hain! 🎉' },
       { status: 400 },

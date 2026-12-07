@@ -1,6 +1,7 @@
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import { createServerClient } from '@/lib/supabase';
+import { tierOf } from '@/lib/subscription';
 import ProfileClient from './ProfileClient';
 import type { Recipe, User } from '@/types/index';
 
@@ -65,7 +66,7 @@ export default async function ProfilePage() {
 
       <ProfileClient
         name={name}
-        subscriptionStatus={user?.subscription_status ?? 'free'}
+        subscriptionStatus={tierOf(user)}
         subscriptionEndsAt={user?.subscription_ends_at ?? null}
         dietType={user?.diet_type ?? 'veg'}
         familySize={user?.family_size ?? 4}

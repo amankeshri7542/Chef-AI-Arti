@@ -6,6 +6,7 @@ import {
   type YouTubeVideo,
 } from '@/lib/youtube';
 import type { Ingredient, RecipeStep, VibeBadgeKey } from '@/types/index';
+import { isRecipeDiet, type RecipeDietValue } from '@/lib/personalization';
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
@@ -22,7 +23,15 @@ export interface GeneratedRecipe {
   cook_time_minutes: number;
   vibes: VibeBadgeKey[];
   tags: string[];
+  /** What the dish actually contains — model-labelled. Absent on older rows. */
+  diet_type?: RecipeDietValue;
+  /** Fit for vrat/upvas (no grains/onion/garlic, sendha namak). Absent on older rows. */
+  is_vrat_friendly?: boolean;
 }
+
+const DIET_FIELD_RULES = `diet_type labels what the FINAL recipe contains: "non-veg" if any meat, poultry,
+fish or seafood; else "eggetarian" if any egg; else "veg". is_vrat_friendly is true
+only if it fits Navratri-style vrat (no grains/dal, no onion/garlic, sendha namak).`;
 
 const SYSTEM_PROMPT = `You are Chef Arti, a North Indian home cooking expert.
 Reply ONLY with valid JSON in this exact shape — no markdown, no prose:
@@ -33,10 +42,13 @@ Reply ONLY with valid JSON in this exact shape — no markdown, no prose:
   "steps": [{"step": number, "instruction": string, "time_minutes": number}],
   "cook_time_minutes": number,
   "vibes": string[],
-  "tags": string[]
+  "tags": string[],
+  "diet_type": "veg"|"eggetarian"|"non-veg",
+  "is_vrat_friendly": boolean
 }
 Rules: realistic ghar ka khana, no fancy/restaurant ingredients, no restaurant-style dishes.
-Warm, respectful "aap" tone in Hinglish. description is one warm Hinglish sentence.`;
+Warm, respectful "aap" tone in Hinglish. description is one warm Hinglish sentence.
+${DIET_FIELD_RULES}`;
 
 /**
  * Calls GPT to generate ONE homemade North-Indian recipe from the given
@@ -106,6 +118,10 @@ function parseAndValidateRecipe(raw: string): GeneratedRecipe | null {
     cook_time_minutes: parsed.cook_time_minutes ?? 0,
     vibes: (parsed.vibes ?? []) as VibeBadgeKey[],
     tags: parsed.tags ?? [],
+    ...(isRecipeDiet(parsed.diet_type) ? { diet_type: parsed.diet_type } : {}),
+    ...(typeof parsed.is_vrat_friendly === 'boolean'
+      ? { is_vrat_friendly: parsed.is_vrat_friendly }
+      : {}),
   };
 }
 
@@ -125,12 +141,15 @@ Reply ONLY with valid JSON in this exact shape — no markdown, no prose:
   "steps": [{"step": number, "instruction": string, "time_minutes": number}],
   "cook_time_minutes": number,
   "vibes": string[],
-  "tags": string[]
+  "tags": string[],
+  "diet_type": "veg"|"eggetarian"|"non-veg",
+  "is_vrat_friendly": boolean
 }
 Rules: realistic ghar ka khana, no fancy/restaurant ingredients, no restaurant-style
 dishes. 3 to 10 steps. Quantities use desi measures (katori, chammach) in qty_desi
 and grams/ml in qty_metric. All text in Hinglish with a warm, respectful "aap" tone.
-description is one warm Hinglish sentence.`;
+description is one warm Hinglish sentence.
+${DIET_FIELD_RULES}`;
 
 /**
  * Extracts a structured GeneratedRecipe from a YouTube transcript using

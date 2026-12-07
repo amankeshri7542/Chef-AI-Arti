@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase';
 import { getEmbedding } from '@/lib/openai';
 import { generateThumbnail, youtubeThumbnailUrl } from '@/lib/thumbnail';
 import { buildRecipeEmbeddingText } from '../../../_lib/embedding';
+import { resolvePromotedDiet } from '@/lib/promote';
 import type { Recipe } from '@/types/index';
 
 // POST — promote a pending AI recipe into the curated recipes table.
@@ -21,10 +22,12 @@ export async function POST(
 
   const { data: row } = await supabase
     .from('recipes_pending')
-    .select('id, generated_recipe, status, youtube_video_id, youtube_video_url, youtube_channel_name')
+    .select('id, requested_by, segment_key, generated_recipe, status, youtube_video_id, youtube_video_url, youtube_channel_name')
     .eq('id', id)
     .single<{
       id: string;
+      requested_by: string | null;
+      segment_key: string | null;
       generated_recipe: Partial<Recipe>;
       status: string;
       youtube_video_id: string | null;
@@ -44,6 +47,9 @@ export async function POST(
     return NextResponse.json({ error: 'Generated recipe has no name' }, { status: 422 });
   }
 
+  const dietType = await resolvePromotedDiet(supabase, row);
+  const isVrat = gen.is_vrat_friendly === true;
+
   const recipeForEmbed = {
     name_hinglish: gen.name_hinglish,
     description: gen.description ?? '',
@@ -53,6 +59,7 @@ export async function POST(
     category: gen.category ?? 'sabzi',
     region_origin: gen.region_origin ?? 'pan-north-indian',
     goes_well_with: gen.goes_well_with ?? [],
+    is_vrat_friendly: isVrat,
   };
   const embeddingText = buildRecipeEmbeddingText(recipeForEmbed);
   const embedding = await getEmbedding(embeddingText);
@@ -74,7 +81,8 @@ export async function POST(
       thumbnail_url: row.youtube_video_id ? youtubeThumbnailUrl(row.youtube_video_id) : null,
       thumbnail_source: row.youtube_video_id ? 'youtube-temp' : 'none',
       category: gen.category ?? 'sabzi', // safe default — generated recipes lack category
-      diet_type: gen.diet_type ?? 'veg',
+      diet_type: dietType,
+      is_vrat_friendly: isVrat,
       youtube_video_id: row.youtube_video_id ?? null,
       youtube_video_url: row.youtube_video_url ?? null,
       youtube_channel_name: row.youtube_channel_name ?? null,

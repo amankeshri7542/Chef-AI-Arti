@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SignOutButton } from '@clerk/nextjs';
+import { clearAppCaches } from '@/lib/clear-caches';
 import UpgradeModal from '@/components/UpgradeModal/UpgradeModal';
 import PWAInstallButton from '@/components/PWAInstallButton/PWAInstallButton';
 import PushNotificationButton from '@/components/PushNotificationButton/PushNotificationButton';
@@ -440,8 +441,11 @@ export default function ProfileClient({
 
         {/* Sign out */}
         <div className="r-card" style={{ padding: '4px 16px' }}>
+          {/* Clerk's SignOutButton awaits the child's onClick before signing
+              out — clear SW caches first so the next user on this phone
+              never gets this user's cached pages/API responses. */}
           <SignOutButton redirectUrl="/sign-in">
-            <button type="button" className="flex h-12 w-full items-center justify-center gap-2 text-[14px] font-medium" style={{ color: '#C0392B' }}>
+            <button type="button" onClick={() => clearAppCaches()} className="flex h-12 w-full items-center justify-center gap-2 text-[14px] font-medium" style={{ color: '#C0392B' }}>
               🚪 Sign out karein
             </button>
           </SignOutButton>

@@ -2,7 +2,8 @@ import { auth } from '@clerk/nextjs/server';
 import * as Sentry from '@sentry/nextjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { extractIngredients } from '@/lib/openai';
-import { checkRateLimit, getRateLimitRemaining, RATE_LIMITS } from '@/lib/redis';
+import { checkRateLimit, getRateLimitRemaining, refundRateLimit, RATE_LIMITS } from '@/lib/redis';
+import { tierOf } from '@/lib/subscription';
 import { createServerClient } from '@/lib/supabase';
 import type { IngredientChip } from '@/types/index';
 
@@ -16,10 +17,16 @@ export async function POST(req: NextRequest) {
     const supabase = createServerClient();
     const { data: user } = await supabase
       .from('users')
-      .select('subscription_status')
+      .select('subscription_status, subscription_ends_at')
       .eq('clerk_user_id', userId)
       .single();
-    const subStatus = (user?.subscription_status === 'paid' ? 'paid' : 'free') as 'free' | 'paid';
+    const subStatus = tierOf(user);
+
+    // Parse the body BEFORE spending a scan token, so a bad request is free.
+    const { imageBase64 }: { imageBase64: string } = await req.json();
+    if (typeof imageBase64 !== 'string' || imageBase64.length === 0) {
+      return NextResponse.json({ error: 'Photo nahi mili. Dobara bhejiye 📸' }, { status: 400 });
+    }
 
     // checkRateLimit increments the counter — this is the one call that consumes a scan token
     const allowed = await checkRateLimit(userId, 'scan', subStatus);
@@ -31,8 +38,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { imageBase64 }: { imageBase64: string } = await req.json();
-    const raw = await extractIngredients(imageBase64);
+    let raw: Array<{ name: string; confidence: number }>;
+    try {
+      raw = await extractIngredients(imageBase64, { throwOnError: true });
+    } catch (err) {
+      // The vision call itself failed — give the scan back.
+      Sentry.captureException(err);
+      await refundRateLimit(userId, 'scan');
+      return NextResponse.json(
+        { error: 'Photo abhi padh nahi paaye. Thodi der mein dobara try karein 📸', hinglish: true },
+        { status: 502 },
+      );
+    }
     console.log('[fridge/scan] extracted:', raw.length, 'ingredients');
 
     const chips: IngredientChip[] = raw.map((item) => ({

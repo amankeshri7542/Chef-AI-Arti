@@ -96,6 +96,7 @@ export async function validateFoodPhoto(
 
 export async function extractIngredients(
   imageBase64: string,
+  opts: { throwOnError?: boolean } = {},
 ): Promise<Array<{ name: string; confidence: number }>> {
   try {
     const res = await openai.chat.completions.create({
@@ -127,6 +128,8 @@ export async function extractIngredients(
       error: err instanceof Error ? err.message : String(err),
       hasApiKey: !!process.env.OPENAI_API_KEY,
     });
+    // Callers that meter quota pass throwOnError so they can refund it.
+    if (opts.throwOnError) throw err;
     return [];
   }
 }

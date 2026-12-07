@@ -1,3 +1,4 @@
+import { tierOf } from '@/lib/subscription'
 import { auth } from '@clerk/nextjs/server'
 import { createServerClient } from '@/lib/supabase'
 import RecipeDetailClient from './RecipeDetailClient'
@@ -38,10 +39,11 @@ export default async function RecipeDetailPage({ params }: Props) {
   if (userId) {
     const { data } = await supabase
       .from('users')
-      .select('id, family_size, subscription_status, preferred_unit, is_vrat_mode')
+      .select('id, family_size, subscription_status, subscription_ends_at, preferred_unit, is_vrat_mode')
       .eq('clerk_user_id', userId)
       .single()
-    user = data
+    // Expired subscriptions read as free everywhere downstream.
+    user = data ? { ...data, subscription_status: tierOf(data) } : null
 
     if (user) {
       const { data: history } = await supabase

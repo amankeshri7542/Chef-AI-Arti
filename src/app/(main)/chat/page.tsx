@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { createServerClient } from '@/lib/supabase';
+import { tierOf } from '@/lib/subscription';
 import BackButton from '@/components/BackButton/BackButton';
 import FloatingChatButton from '@/components/FloatingChatButton/FloatingChatButton';
 import Icon, { type IconName } from '@/components/editorial/Icon';
@@ -18,10 +19,10 @@ export default async function ChatPage() {
     const supabase = createServerClient();
     const { data } = await supabase
       .from('users')
-      .select('subscription_status')
+      .select('subscription_status, subscription_ends_at')
       .eq('clerk_user_id', userId)
-      .single<{ subscription_status: string }>();
-    subscriptionStatus = data?.subscription_status === 'paid' ? 'paid' : 'free';
+      .single<{ subscription_status: string; subscription_ends_at: string | null }>();
+    subscriptionStatus = tierOf(data);
   }
 
   return (

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateImage } from '@/lib/openai';
 import { checkRateLimit, getRateLimitRemaining, RATE_LIMITS } from '@/lib/redis';
 import { createServerClient } from '@/lib/supabase';
+import { tierOf } from '@/lib/subscription';
 
 export async function POST(req: NextRequest) {
   const { userId } = await auth();
@@ -15,10 +16,10 @@ export async function POST(req: NextRequest) {
     const supabase = createServerClient();
     const { data: user } = await supabase
       .from('users')
-      .select('subscription_status')
+      .select('subscription_status, subscription_ends_at')
       .eq('clerk_user_id', userId)
       .single();
-    const subStatus = (user?.subscription_status === 'paid' ? 'paid' : 'free') as 'free' | 'paid';
+    const subStatus = tierOf(user);
 
     // Peek without consuming — scan token is only spent on successful extractIngredients
     const remaining = await getRateLimitRemaining(userId, 'scan', subStatus);
