@@ -3,29 +3,27 @@ import type { ChatSession, RateLimitAction } from '@/types/index';
 import { chatCompletion, SUMMARY_MODEL } from '@/lib/openai';
 import type OpenAI from 'openai';
 import { RATE_LIMITS } from '@/lib/rate-limits';
-import { istDateString } from '@/lib/ist-date';
+import { istDateString, addDays } from '@/lib/ist-date';
 
 export { RATE_LIMITS };
 
 const redis = Redis.fromEnv();
 
+/** Unix seconds of the next midnight in IST (Asia/Kolkata) — 18:30 UTC. */
 function midnightUnixSeconds(): number {
-  const now = new Date();
-  const midnight = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0),
-  );
-  return Math.floor(midnight.getTime() / 1000);
+  const tomorrowIst = addDays(istDateString(), 1);
+  return Math.floor(Date.parse(`${tomorrowIst}T00:00:00+05:30`) / 1000);
 }
 
+/** Daily counter key, bucketed by the IST calendar date the user sees. */
 function rateLimitKey(userId: string, action: RateLimitAction): string {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-  return `rate:${userId}:${action}:${today}`;
+  return `rate:${userId}:${action}:${istDateString()}`; // YYYY-MM-DD (IST)
 }
 
 /**
  * Increment usage counter and return whether the action is allowed.
  * true = allowed (under limit), false = blocked (limit reached).
- * Key expires at midnight UTC — resets cleanly each day.
+ * Key expires at the next IST midnight — resets cleanly each Indian day.
  */
 export async function checkRateLimit(
   userId: string,
@@ -76,28 +74,70 @@ export async function getRateLimitRemaining(
   return Math.max(0, RATE_LIMITS[subscriptionStatus][action] - count);
 }
 
+// ─────────────────────────────────────
+// Webhook idempotency (two-state key)
+//   'processing' — claimed by an in-flight attempt, short TTL so a crashed
+//                  attempt can't block the event for long.
+//   'done'       — fully processed; kept 7 days (longer than any Razorpay
+//                  retry window).
+// ─────────────────────────────────────
+
+const WEBHOOK_PROCESSING_TTL = 60; // seconds
+const WEBHOOK_DONE_TTL = 7 * 24 * 60 * 60;
+
+function webhookKey(eventId: string): string {
+  return `webhook:razorpay:${eventId}`;
+}
+
+export type WebhookClaim = 'new' | 'processing' | 'done';
+
 /**
- * Webhook idempotency — record an event id the first time it's seen.
- * Returns true if this id is NEW (caller should process it), false if it was
- * already processed (caller must skip). Uses SET NX so the check + claim is
- * atomic across concurrent retries. Kept 7 days — longer than any Razorpay
- * retry window.
+ * Try to claim an event for processing. SET NX makes the claim atomic across
+ * concurrent retries.
+ *   'new'        → caller owns it: process, then markWebhookEventDone() on
+ *                  success or releaseWebhookEvent() on failure.
+ *   'processing' → another attempt is mid-flight: answer 5xx so Razorpay
+ *                  retries later (do NOT ack — that attempt may still fail).
+ *   'done'       → already processed: ack as a duplicate.
  */
-export async function claimWebhookEvent(eventId: string): Promise<boolean> {
-  const res = await redis.set(`webhook:razorpay:${eventId}`, '1', {
-    nx: true,
-    ex: 7 * 24 * 60 * 60,
-  });
-  return res === 'OK';
+export async function claimWebhookEvent(eventId: string): Promise<WebhookClaim> {
+  const key = webhookKey(eventId);
+  const res = await redis.set(key, 'processing', { nx: true, ex: WEBHOOK_PROCESSING_TTL });
+  if (res === 'OK') return 'new';
+  const state = await redis.get<string | number>(key);
+  if (state === 'processing') return 'processing';
+  if (state === null) {
+    // The processing claim expired between SET and GET — try once more.
+    const retry = await redis.set(key, 'processing', { nx: true, ex: WEBHOOK_PROCESSING_TTL });
+    return retry === 'OK' ? 'new' : 'processing';
+  }
+  // 'done', or a legacy '1' written by the old single-state helper.
+  return 'done';
+}
+
+/** Mark an event fully processed (call only after every write succeeded). */
+export async function markWebhookEventDone(eventId: string): Promise<void> {
+  try {
+    await redis.set(webhookKey(eventId), 'done', { ex: WEBHOOK_DONE_TTL });
+  } catch (err) {
+    // Processing already succeeded; worst case the short 'processing' TTL
+    // lapses and a retry re-applies the same (idempotent) writes.
+    console.error('[redis] markWebhookEventDone failed:', err);
+  }
 }
 
 /**
  * Undo claimWebhookEvent — call when processing failed so that Razorpay's
- * retry of the same event is processed instead of skipped as a duplicate.
+ * retry of the same event is processed instead of skipped. Only deletes a
+ * 'processing' claim, never a 'done' marker.
  */
 export async function releaseWebhookEvent(eventId: string): Promise<void> {
   try {
-    await redis.del(`webhook:razorpay:${eventId}`);
+    await redis.eval(
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+      [webhookKey(eventId)],
+      ['processing'],
+    );
   } catch (err) {
     console.error('[redis] releaseWebhookEvent failed:', err);
   }
@@ -192,21 +232,49 @@ export async function deleteChatSession(userId: string): Promise<void> {
 }
 
 /**
- * Compress the full conversation into a structured memory object and persist.
- * Called after every 5 messages to keep token count flat regardless of conversation length.
+ * Compress the conversation into a structured memory object and persist.
+ * Called once recent_messages reaches COMPRESS_AT (see chat/message route) to
+ * keep token count flat regardless of conversation length.
  * Stores compressed_memory + the last 5 messages (sliding window context).
+ *
+ * The previous compressed_memory is fed to the summariser and merged field by
+ * field: anything the model returns as null/undefined/invalid keeps its old
+ * value, so notes / oil_preference / family_size survive repeated compressions.
+ * Throws only if the Redis write fails — the caller decides how to handle that.
  */
 export async function compressAndUpdateSession(
   userId: string,
   fullMessages: OpenAI.Chat.ChatCompletionMessageParam[],
-  currentRecipe: string,
-  cookingProgress: string,
+  previousMemory: ChatSession['compressed_memory'],
+  userFamilySize?: number | null,
 ): Promise<void> {
+  const validFamilySize = (n: unknown): n is number =>
+    typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 50;
+  const nonEmptyString = (s: unknown): s is string =>
+    typeof s === 'string' && s.trim().length > 0;
+
+  // Seed from the previous memory; fall back to the user's real profile value.
+  const baseMemory: ChatSession['compressed_memory'] = {
+    ...previousMemory,
+    family_size: validFamilySize(previousMemory?.family_size)
+      ? previousMemory.family_size
+      : validFamilySize(userFamilySize)
+        ? userFamilySize
+        : 4,
+    current_recipe: previousMemory?.current_recipe ?? null,
+    cooking_progress: previousMemory?.cooking_progress ?? '',
+    notes: previousMemory?.notes ?? '',
+  };
+
   const compressionPrompt: OpenAI.Chat.ChatCompletionMessageParam[] = [
     {
       role: 'system',
       content:
         'You are a cooking session summariser. Compress the conversation into a JSON object.',
+    },
+    {
+      role: 'system',
+      content: `Previous session memory (carry forward every fact that is still true; update only what the conversation below changes): ${JSON.stringify(baseMemory)}`,
     },
     ...fullMessages,
     {
@@ -217,31 +285,40 @@ export async function compressAndUpdateSession(
   "family_size": number or null,
   "cooking_progress": string (where they are in the recipe steps),
   "oil_preference": string or null,
-  "notes": string (key facts to remember, max 2 sentences)
+  "notes": string (key facts to remember from the previous memory AND this conversation, max 2 sentences)
 }
 Reply ONLY with valid JSON. Be concise — max 100 tokens total.`,
     },
   ];
 
-  let compressedMemory: {
-    current_recipe: string | null;
-    family_size: number;
-    cooking_progress: string;
-    oil_preference?: string;
-    notes: string;
-  } = {
-    current_recipe: currentRecipe,
-    family_size: 4,
-    cooking_progress: cookingProgress,
-    notes: '',
-  };
+  let compressedMemory: ChatSession['compressed_memory'] = baseMemory;
 
   try {
     const raw = await chatCompletion(compressionPrompt, SUMMARY_MODEL);
-    const parsed = JSON.parse(raw.trim()) as typeof compressedMemory;
-    compressedMemory = { ...compressedMemory, ...parsed };
-  } catch {
-    // compression failed — keep the defaults built from params
+    // Tolerate a ```json fenced reply.
+    const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object') {
+      compressedMemory = {
+        ...baseMemory,
+        current_recipe: nonEmptyString(parsed.current_recipe)
+          ? parsed.current_recipe
+          : baseMemory.current_recipe,
+        family_size: validFamilySize(parsed.family_size)
+          ? parsed.family_size
+          : baseMemory.family_size,
+        cooking_progress: nonEmptyString(parsed.cooking_progress)
+          ? parsed.cooking_progress
+          : baseMemory.cooking_progress,
+        notes: nonEmptyString(parsed.notes) ? parsed.notes : baseMemory.notes,
+        ...(nonEmptyString(parsed.oil_preference)
+          ? { oil_preference: parsed.oil_preference }
+          : {}),
+      };
+    }
+  } catch (err) {
+    // Summary failed/unparseable — keep the previous memory unchanged.
+    console.error('[compressAndUpdateSession] summary failed:', err instanceof Error ? err.message : err);
   }
 
   const recentMessages = fullMessages

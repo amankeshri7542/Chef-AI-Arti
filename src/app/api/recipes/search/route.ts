@@ -200,8 +200,10 @@ async function handleSearch(params: SearchParams, userId: string | null, ip: str
   try {
     const supabase = createServerClient();
     const raw = query!.trim();
-    // Sanitize for PostgREST .or() syntax (commas/parens are separators)
-    const rawClean = raw.replace(/[%_,()."':]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Sanitize for PostgREST filter syntax: commas/parens separate .or() terms,
+    // `{ } \ "` break the ov.{...} array literal used by .overlaps(), and
+    // `% _ *` are ILIKE wildcards.
+    const rawClean = raw.replace(/[%_*,()."':{}\\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
     const allWords = rawClean.toLowerCase().split(/\s+/).filter(Boolean);
     const words = meaningfulTokens(allWords);
     // English→Hinglish so "rice" also direct-matches "Chawal" names/tags
@@ -231,7 +233,10 @@ async function handleSearch(params: SearchParams, userId: string | null, ip: str
     let tagMatches: Recipe[] = [];
     if (nameTerms.length > 0) {
       const nameOrExpr = nameTerms.map((t) => `name_hinglish.ilike.%${t}%`).join(',');
-      const [{ data: nameRows }, { data: tagRows }] = await Promise.all([
+      const [
+        { data: nameRows, error: nameError },
+        { data: tagRows, error: tagError },
+      ] = await Promise.all([
         applyUserFilters(
           supabase
             .from('recipes')
@@ -253,6 +258,20 @@ async function handleSearch(params: SearchParams, userId: string | null, ip: str
           .order('cooked_count', { ascending: false })
           .limit(DIRECT_CANDIDATES),
       ]);
+      if (nameError) {
+        Sentry.captureException(nameError);
+        console.error('[search] direct name lookup failed:', nameError.message);
+      }
+      if (tagError) {
+        Sentry.captureException(tagError);
+        console.error('[search] direct tag lookup failed:', tagError.message);
+      }
+      // Both free lookups failed — don't silently fall through to the paid
+      // vector path (it would charge quota). The outer catch returns a 500;
+      // no quota has been charged yet, so its refund is a no-op.
+      if (nameError && tagError) {
+        throw new Error(`direct lookup failed: ${nameError.message} | ${tagError.message}`);
+      }
       nameMatches = (nameRows ?? []) as Recipe[];
       tagMatches = (tagRows ?? []) as Recipe[];
     }

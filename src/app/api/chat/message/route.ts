@@ -221,18 +221,28 @@ export async function POST(req: NextRequest) {
       { role: 'assistant', content: reply },
     ];
 
-    if (updatedMessages.length >= COMPRESS_AT) {
-      await compressAndUpdateSession(
-        userId,
-        updatedMessages.map((m) => ({ role: m.role, content: m.content })),
-        session.compressed_memory.current_recipe ?? 'general',
-        session.compressed_memory.cooking_progress ?? '',
-      );
-    } else {
-      await setChatSession(userId, {
-        compressed_memory: session.compressed_memory,
-        recent_messages: updatedMessages.slice(-COMPRESS_AT),
-      });
+    // The reply is already generated and the sawaal already counted, so a
+    // failure while compressing/saving the session must not turn this into a
+    // 500 — log it and still return the reply. Kept awaited (not after()) so a
+    // quick follow-up message can't read a stale session and then have this
+    // write clobber the newer one.
+    try {
+      if (updatedMessages.length >= COMPRESS_AT) {
+        await compressAndUpdateSession(
+          userId,
+          updatedMessages.map((m) => ({ role: m.role, content: m.content })),
+          session.compressed_memory,
+          user.family_size,
+        );
+      } else {
+        await setChatSession(userId, {
+          compressed_memory: session.compressed_memory,
+          recent_messages: updatedMessages.slice(-COMPRESS_AT),
+        });
+      }
+    } catch (err) {
+      Sentry.captureException(err);
+      console.error('[chat/message] session save failed:', err instanceof Error ? err.message : err);
     }
 
     // 11. Remaining count

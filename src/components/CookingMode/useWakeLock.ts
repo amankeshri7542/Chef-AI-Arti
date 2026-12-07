@@ -36,33 +36,44 @@ export function useWakeLock(active: boolean): { supported: boolean; locked: bool
     if (!active || !wakeLock) return;
 
     let sentinel: WakeLockSentinelLike | null = null;
+    // One request at a time: a visibilitychange that lands while a request is
+    // still pending must not start a second one (the first lock would leak).
+    let requesting = false;
     let cancelled = false;
 
-    const request = async () => {
+    const request = () => {
       if (cancelled || document.visibilityState !== 'visible') return;
+      if (requesting) return;
       if (sentinel && !sentinel.released) return;
-      try {
-        const s = await wakeLock.request('screen');
-        if (cancelled) {
-          void s.release().catch(() => {});
-          return;
+      requesting = true;
+      void (async () => {
+        try {
+          const s = await wakeLock.request('screen');
+          if (cancelled) {
+            // hook was disabled/unmounted while we waited — don't keep it
+            void s.release().catch(() => {});
+            return;
+          }
+          if (sentinel && sentinel !== s && !sentinel.released) void sentinel.release().catch(() => {});
+          sentinel = s;
+          setLocked(!s.released);
+          s.addEventListener('release', () => {
+            if (sentinel === s) setLocked(false);
+          });
+        } catch {
+          // denied (battery saver, not visible, policy) — stay quiet
+          if (!cancelled) setLocked(false);
+        } finally {
+          requesting = false;
         }
-        sentinel = s;
-        setLocked(true);
-        s.addEventListener('release', () => {
-          if (sentinel === s) setLocked(false);
-        });
-      } catch {
-        // denied (battery saver, not visible, policy) — stay quiet
-        setLocked(false);
-      }
+      })();
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') void request();
+      if (document.visibilityState === 'visible') request();
     };
 
-    void request();
+    request();
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {

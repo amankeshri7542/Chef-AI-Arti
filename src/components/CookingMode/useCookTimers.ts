@@ -45,6 +45,13 @@ export function remainingMs(t: CookTimer, now: number): number {
   return t.remainingMs;
 }
 
+/**
+ * A timer restored from storage that ended longer ago than this is marked done
+ * silently — she left the page and missed it; ringing minutes later would only
+ * confuse. Ones that ended just now still ring once.
+ */
+const RESTORE_RING_GRACE_MS = 60_000;
+
 let idCounter = 0;
 function newId(): string {
   idCounter += 1;
@@ -55,7 +62,9 @@ function newId(): string {
  * Several kitchen timers at once (dal in the cooker, chawal on the side).
  * Every running timer stores an absolute end time, so a backgrounded tab or a
  * locked phone never drifts. State is mirrored to sessionStorage per recipe.
- * `onFinished` fires once per timer when it reaches zero.
+ * `onFinished` fires once per timer when it reaches zero — only while the hook
+ * is mounted (i.e. the recipe page is open). On restore, timers that ended more
+ * than a minute ago are marked done without ringing.
  */
 export function useCookTimers(recipeId: string, onFinished: (t: CookTimer) => void) {
   const [timers, setTimers] = useState<CookTimer[]>([]);
@@ -75,10 +84,16 @@ export function useCookTimers(recipeId: string, onFinished: (t: CookTimer) => vo
   // Restore
   useEffect(() => {
     const saved = readJSON<SavedTimers>('session', cookKeys.timers(recipeId));
-    const restored = saved && saved.v === 1 && Array.isArray(saved.timers) ? saved.timers.filter(isTimer) : [];
+    const at = Date.now();
+    const restored = (saved && saved.v === 1 && Array.isArray(saved.timers) ? saved.timers.filter(isTimer) : []).map(
+      (t) =>
+        t.status === 'running' && t.endsAt != null && t.endsAt <= at - RESTORE_RING_GRACE_MS
+          ? { ...t, status: 'done' as const, endsAt: null, remainingMs: 0 }
+          : t,
+    );
     timersRef.current = restored;
     setTimers(restored);
-    setNow(Date.now());
+    setNow(at);
     setLoaded(true);
   }, [recipeId]);
 

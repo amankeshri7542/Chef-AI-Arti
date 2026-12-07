@@ -9,6 +9,7 @@ import BackButton from '@/components/BackButton/BackButton';
 import RecipeGridSkeleton from '@/components/Skeletons/RecipeGridSkeleton';
 import PullToRefresh from '@/components/PullToRefresh/PullToRefresh';
 import { RECIPE_COLLECTIONS } from '@/lib/collections';
+import { SEARCH_RECENTS_KEY, SEARCH_RESULTS_CACHE_KEY } from '@/lib/search-cache-keys';
 import { Recipe } from '@/types/index';
 import Icon from '@/components/editorial/Icon';
 import { SectionHead } from '@/components/editorial/SectionHead';
@@ -66,9 +67,9 @@ type ActiveSource =
   | { type: 'chip'; label: string; query: string }
   | { type: 'collection'; id: string; label: string; emoji: string };
 
-const RECENTS_KEY = 'arti-recent-searches';
+const RECENTS_KEY = SEARCH_RECENTS_KEY;
 const RECENTS_MAX = 6;
-const CACHE_KEY = 'arti-search-cache-v1';
+const CACHE_KEY = SEARCH_RESULTS_CACHE_KEY;
 
 class FetchError extends Error {
   constructor(public status: number) {

@@ -7,7 +7,7 @@ import { getIngredientEmoji } from '@/lib/emoji';
 import Icon from '@/components/editorial/Icon';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
-import CookingMode, { type CookIngredient, type CookCloseReason } from '@/components/CookingMode';
+import CookingMode, { type CookIngredient, type CookCloseReason, type CookFinishStatus } from '@/components/CookingMode';
 import { haptic } from '@/lib/haptics';
 
 interface CookResult {
@@ -32,6 +32,8 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
   const [error, setError] = useState<string | null>(null);
   const [cookOpen, setCookOpen] = useState(false);
   const resultRef = useRef<HTMLElement>(null);
+  // Shared in-flight cook POST — the page button and Cook Mode never double-post.
+  const cookReqRef = useRef<Promise<boolean> | null>(null);
 
   // Stable, sorted copies — Cook Mode parses these once per recipe.
   const sortedSteps = useMemo(() => [...recipe.steps].sort((a, b) => a.step - b.step), [recipe.steps]);
@@ -47,24 +49,38 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
     }
   }
 
-  async function handleCooked() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/recipes/pending/${pendingId}/cook`, {
-        method: 'POST',
-      });
-      if (!res.ok && res.status !== 200) {
+  /** Resolves true once the cook is recorded. Errors show inline under the page button. */
+  function handleCooked(): Promise<boolean> {
+    if (cookReqRef.current) return cookReqRef.current;
+    const req = (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/recipes/pending/${pendingId}/cook`, {
+          method: 'POST',
+        });
+        if (!res.ok && res.status !== 200) {
+          setError('Kuch gadbad ho gayi, dobara try karein');
+          return false;
+        }
+        const data: CookResult = await res.json();
+        setResult(data);
+        return true;
+      } catch {
         setError('Kuch gadbad ho gayi, dobara try karein');
+        return false;
+      } finally {
         setLoading(false);
-        return;
+        cookReqRef.current = null;
       }
-      const data: CookResult = await res.json();
-      setResult(data);
-    } catch {
-      setError('Kuch gadbad ho gayi, dobara try karein');
-    }
-    setLoading(false);
+    })();
+    cookReqRef.current = req;
+    return req;
+  }
+
+  async function handleCookFinish(): Promise<CookFinishStatus> {
+    if (result) return 'saved';
+    return (await handleCooked()) ? 'saved' : 'failed';
   }
 
   const heroRecipe = {
@@ -161,7 +177,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         <section ref={resultRef} style={{ marginTop: 8, marginBottom: 16, scrollMarginTop: 80 }}>
           {!result ? (
             <>
-              <button type="button" disabled={loading} onClick={handleCooked} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
+              <button type="button" disabled={loading} onClick={() => void handleCooked()} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
                 <Icon name="check" size={20} color="#fff" sw={2.4} /> {loading ? 'Ruko zara…' : 'Bana liya!'}
               </button>
               {error && <p className="text-center" style={{ marginTop: 12, fontSize: 13, color: 'var(--hero-dk)' }}>{error}</p>}
@@ -199,9 +215,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         recipeName={recipe.name_hinglish}
         steps={sortedSteps}
         ingredients={cookIngredients}
-        onFinish={() => {
-          if (!result && !loading) void handleCooked();
-        }}
+        onFinish={handleCookFinish}
         onClose={handleCookClose}
       />
     </div>

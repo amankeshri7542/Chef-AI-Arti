@@ -40,7 +40,7 @@ import { samagriKey, useSamagriChecks } from './useSamagriChecks';
 import TimerTray from './TimerTray';
 import SeetiCard from './SeetiCard';
 import SamagriSheet from './SamagriSheet';
-import Celebration from './Celebration';
+import Celebration, { type CelebrationStatus } from './Celebration';
 import { ListIcon } from './CookIcons';
 import type { CookingModeProps } from './types';
 import s from './CookingMode.module.css';
@@ -62,7 +62,9 @@ const LONG_STEP_CHARS = 170;
  *
  * Mount it once per recipe page and toggle `open`. Timers, the seeti counter
  * and the samagri list live in hooks that stay mounted while the page does, so
- * a timer still rings (toast + chime) after Cook Mode is closed.
+ * a timer still rings (toast + chime) after Cook Mode is closed — but only
+ * while the recipe page itself stays open. Navigating away unmounts it; timers
+ * are restored from sessionStorage when she comes back to the same recipe.
  */
 export default function CookingMode({
   open,
@@ -93,6 +95,7 @@ export default function CookingMode({
   const [seeti, setSeeti] = useState<SeetiState>(EMPTY_SEETI);
   const [seetiLoaded, setSeetiLoaded] = useState(false);
   const [dragX, setDragX] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<CelebrationStatus>('saving');
 
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -101,6 +104,8 @@ export default function CookingMode({
   const openRef = useRef(open);
   const swipeRef = useRef<{ x: number; y: number; id: number; axis: 'x' | 'y' | null } | null>(null);
   const suppressClickRef = useRef(false);
+  // Bumped per save attempt so a late result from an older attempt is ignored.
+  const saveSeqRef = useRef(0);
 
   useEffect(() => {
     openRef.current = open;
@@ -198,6 +203,7 @@ export default function CookingMode({
       setConfirmOpen(false);
       setAlert(null);
       setDragX(0);
+      setSaveStatus('saving');
     }
   }
 
@@ -280,6 +286,30 @@ export default function CookingMode({
   }
 
   // ── navigation ──
+  // Run the page's save and let the celebration reflect what actually happened.
+  const runSave = useCallback(async () => {
+    const seq = ++saveSeqRef.current;
+    if (!onFinish) {
+      setSaveStatus('saved');
+      return;
+    }
+    setSaveStatus('saving');
+    let status: CelebrationStatus;
+    try {
+      const res = await onFinish();
+      status = res ?? 'saved';
+    } catch {
+      status = 'failed';
+    }
+    if (seq !== saveSeqRef.current) return;
+    setSaveStatus(status);
+    if (status === 'failed') {
+      haptic('warning');
+      // Celebration already closed? Then this is the only place she'd hear of it.
+      if (!openRef.current) toast.error('Abhi save nahi ho paaya — "Bana liya!" dobara dabaiye.', 4500);
+    }
+  }, [onFinish]);
+
   const finish = useCallback(() => {
     haptic('success');
     stopSpeaking();
@@ -292,14 +322,8 @@ export default function CookingMode({
     setConfirmOpen(false);
     setAlert(null);
     setPhase('celebrate');
-    if (onFinish) {
-      try {
-        void Promise.resolve(onFinish()).catch(() => {});
-      } catch {
-        // the page's handler reports its own errors
-      }
-    }
-  }, [recipeId, resetChecks, clearInactive, onFinish]);
+    void runSave();
+  }, [recipeId, resetChecks, clearInactive, runSave]);
 
   const goNext = useCallback(() => {
     if (stepIdx < lastIdx) {
@@ -859,7 +883,17 @@ export default function CookingMode({
       )}
 
       {phase === 'celebrate' && (
-        <Celebration recipeName={recipeName} ctaLabel={celebrateCta} onDone={() => onClose('finished')} />
+        <Celebration
+          recipeName={recipeName}
+          ctaLabel={celebrateCta}
+          status={saveStatus}
+          onDone={() => onClose('finished')}
+          onRetry={() => {
+            haptic('tap');
+            void runSave();
+          }}
+          onLogin={() => onClose('login')}
+        />
       )}
     </div>
   );
@@ -879,7 +913,9 @@ function ConfirmClose({ anyRunning, onStay, onLeave }: { anyRunning: boolean; on
       </h2>
       <p id="cook-confirm-text" className={s.dialogText}>
         Aapka step yaad rahega — 12 ghante tak wahin se jaari rakh sakte hain.
-        {anyRunning ? ' Chalti ghadiyan chalti rahengi aur samay hone par awaaz aayegi.' : ''}
+        {anyRunning
+          ? ' Chalti ghadiyan tabhi bajengi jab tak yeh recipe page khula rahe — doosre page par jaane se awaaz nahi aayegi. Isi recipe par wapas aane par ghadiyan phir dikhengi.'
+          : ''}
       </p>
       <div className={s.dialogActions}>
         <button ref={stayRef} type="button" className={s.primaryBtn} onClick={onStay}>

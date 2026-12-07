@@ -24,7 +24,13 @@ import PostCookSuggestions from '@/components/PostCookSuggestions/PostCookSugges
 import { toast } from '@/lib/toast';
 import { haptic } from '@/lib/haptics';
 import AddToKirana from '@/components/AddToKirana/AddToKirana';
-import CookingMode, { useSamagriChecks, samagriKey, type CookIngredient, type CookCloseReason } from '@/components/CookingMode';
+import CookingMode, {
+  useSamagriChecks,
+  samagriKey,
+  type CookIngredient,
+  type CookCloseReason,
+  type CookFinishStatus,
+} from '@/components/CookingMode';
 
 interface UserProps {
   family_size: number;
@@ -91,6 +97,8 @@ export default function RecipeDetailClient({
   // Full-screen Cook Mode (one step per screen — see components/CookingMode)
   const [cookOpen, setCookOpen] = useState(false);
   const cookedSectionRef = useRef<HTMLDivElement>(null);
+  // Shared in-flight "cooked" POST — the button and Cook Mode never double-post.
+  const cookedReqRef = useRef<Promise<boolean> | null>(null);
 
   // Samagri tick-list — shared with Cook Mode's sheet (localStorage, 12h)
   const { checked: samagriChecked, toggle: toggleSamagri, reset: resetSamagri } = useSamagriChecks(recipe.id);
@@ -217,24 +225,48 @@ export default function RecipeDetailClient({
     setLoginPromptOpen(true);
   }
 
+  /** POST the cook once; resolves true on success. No UI of its own. */
+  function postCooked(): Promise<boolean> {
+    if (cookedReqRef.current) return cookedReqRef.current;
+    setCookedLoading(true);
+    const req = (async () => {
+      try {
+        const res = await fetch(`/api/recipes/${recipe.id}/cooked`, { method: 'POST' });
+        if (!res.ok) throw new Error(`cooked ${res.status}`);
+        setCooked(true);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setCookedLoading(false);
+        cookedReqRef.current = null;
+      }
+    })();
+    cookedReqRef.current = req;
+    return req;
+  }
+
+  // Page "Bana liya!" button — reports its own result via haptic + toast.
   async function handleCooked() {
     if (!isAuthenticated) {
       showLoginPrompt('Bana liya mark karne');
       return;
     }
     if (cooked || cookedLoading) return;
-    setCookedLoading(true);
-    try {
-      const res = await fetch(`/api/recipes/${recipe.id}/cooked`, { method: 'POST' });
-      if (!res.ok) throw new Error(`cooked ${res.status}`);
-      setCooked(true);
+    if (await postCooked()) {
       haptic('success');
-    } catch {
+    } else {
       haptic('warning');
       toast.error('Abhi save nahi ho paaya — thodi der mein "Bana liya!" dobara dabaiye.', 4500);
-    } finally {
-      setCookedLoading(false);
     }
+  }
+
+  // Cook Mode's "Bana liya!" — its celebration shows the result (retry / login
+  // variant), so no toast or login sheet here: nothing stacks over the overlay.
+  async function handleCookFinish(): Promise<CookFinishStatus> {
+    if (!isAuthenticated) return 'guest';
+    if (cooked) return 'saved';
+    return (await postCooked()) ? 'saved' : 'failed';
   }
 
   function openCookMode() {
@@ -244,6 +276,11 @@ export default function RecipeDetailClient({
 
   function handleCookClose(reason: CookCloseReason) {
     setCookOpen(false);
+    if (reason === 'login') {
+      // Cook Mode is closing first, so the login sheet never sits under/over it.
+      showLoginPrompt('Bana liya save karne');
+      return;
+    }
     if (reason === 'finished') {
       // Land on the rating / post-cook suggestions block
       window.setTimeout(() => {
@@ -651,7 +688,7 @@ export default function RecipeDetailClient({
         steps={recipe.steps}
         ingredients={cookIngredients}
         servingsLabel={`${portionSize} logo ke liye`}
-        onFinish={handleCooked}
+        onFinish={handleCookFinish}
         onClose={handleCookClose}
         celebrateCta={isAuthenticated ? 'Rating dein' : 'Theek hai'}
       />

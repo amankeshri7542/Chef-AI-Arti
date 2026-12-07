@@ -47,6 +47,25 @@ export async function POST(
     return NextResponse.json({ error: 'Generated recipe has no name' }, { status: 422 });
   }
 
+  // Claim the promotion first so a concurrent auto-promotion (3rd cook) or a
+  // double-click can't insert the same recipe twice.
+  const { data: claimed } = await supabase
+    .from('recipes_pending')
+    .update({ status: 'promoted', promoted_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'pending')
+    .select('id');
+  if (!claimed || claimed.length === 0) {
+    return NextResponse.json({ error: 'Already promoted' }, { status: 409 });
+  }
+  const unclaim = () =>
+    supabase
+      .from('recipes_pending')
+      .update({ status: 'pending', promoted_at: null })
+      .eq('id', id)
+      .eq('status', 'promoted')
+      .is('promoted_recipe_id', null);
+
   const dietType = await resolvePromotedDiet(supabase, row);
   const isVrat = gen.is_vrat_friendly === true;
 
@@ -62,7 +81,13 @@ export async function POST(
     is_vrat_friendly: isVrat,
   };
   const embeddingText = buildRecipeEmbeddingText(recipeForEmbed);
-  const embedding = await getEmbedding(embeddingText);
+  let embedding: number[];
+  try {
+    embedding = await getEmbedding(embeddingText);
+  } catch (err) {
+    await unclaim();
+    throw err;
+  }
 
   const { data: promoted, error: promoteErr } = await supabase
     .from('recipes')
@@ -93,6 +118,7 @@ export async function POST(
     .single<{ id: string }>();
 
   if (promoteErr || !promoted) {
+    await unclaim();
     return NextResponse.json(
       { error: promoteErr?.message ?? 'Promotion insert failed' },
       { status: 500 },
@@ -101,7 +127,7 @@ export async function POST(
 
   await supabase
     .from('recipes_pending')
-    .update({ status: 'promoted', promoted_at: new Date().toISOString(), promoted_recipe_id: promoted.id })
+    .update({ promoted_recipe_id: promoted.id })
     .eq('id', id);
 
   // Best-effort AI thumbnail — approval already succeeded; failure leaves

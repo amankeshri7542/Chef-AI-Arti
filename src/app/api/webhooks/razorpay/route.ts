@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
-import { claimWebhookEvent, releaseWebhookEvent } from '@/lib/redis';
+import { claimWebhookEvent, markWebhookEventDone, releaseWebhookEvent } from '@/lib/redis';
 
 // This route is intentionally public — no Clerk auth.
 // It's in the public routes list in proxy.ts.
@@ -9,7 +9,9 @@ import { claimWebhookEvent, releaseWebhookEvent } from '@/lib/redis';
 // Contract with Razorpay: any non-2xx makes Razorpay retry the event. So we
 // return 200 only when the event was fully processed (or is deliberately
 // ignored), and 500 — after releasing the idempotency claim — when any DB
-// write failed, so the retry actually gets processed.
+// write failed, so the retry actually gets processed. A retry that arrives
+// while an earlier attempt is still mid-flight gets 409 (not a 200
+// "duplicate"), so the event isn't lost if that earlier attempt then fails.
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -34,6 +36,7 @@ type RazorpayEvent = {
 };
 
 type DbResult = { error: { message: string; code?: string } | null };
+type DbRowsResult = DbResult & { data: { id: string }[] | null };
 
 function safeEqualHex(a: string, b: string): boolean {
   const ab = Buffer.from(a, 'utf8');
@@ -74,9 +77,15 @@ export async function POST(req: NextRequest) {
   // Razorpay retry) must not re-extend subscription_ends_at or re-run inserts.
   // Dedup on the event id; fall back to the signature when the header is absent.
   const eventId = req.headers.get('x-razorpay-event-id') ?? expectedSig;
-  const isNew = await claimWebhookEvent(eventId);
-  if (!isNew) {
+  // Two-state claim: 'processing' (short TTL) while we work, 'done' (7 days)
+  // only after success.
+  const claim = await claimWebhookEvent(eventId);
+  if (claim === 'done') {
     return NextResponse.json({ received: true, duplicate: true });
+  }
+  if (claim === 'processing') {
+    // Another attempt is still working on it — ask Razorpay to retry later.
+    return NextResponse.json({ error: 'Event in progress' }, { status: 409 });
   }
 
   let eventName = 'unknown';
@@ -89,6 +98,7 @@ export async function POST(req: NextRequest) {
       // Not a subscription event — nothing to do. Acknowledge so Razorpay
       // stops resending it.
       console.warn('[razorpay-webhook] event without subscription entity:', eventName);
+      await markWebhookEventDone(eventId);
       return NextResponse.json({ received: true, ignored: true });
     }
 
@@ -107,18 +117,72 @@ export async function POST(req: NextRequest) {
      * than failing the event forever.
      */
     const setSubStatus = async (status: string, legacy: string): Promise<void> => {
-      const res: DbResult = await supabase
+      let res: DbRowsResult = await supabase
         .from('subscriptions')
         .update({ status })
-        .eq('razorpay_sub_id', subId);
+        .eq('razorpay_sub_id', subId)
+        .select('id');
       if (res.error?.code === '23514' && status !== legacy) {
-        check(
-          `subscription status ${legacy}`,
-          await supabase.from('subscriptions').update({ status: legacy }).eq('razorpay_sub_id', subId),
-        );
-        return;
+        res = await supabase
+          .from('subscriptions')
+          .update({ status: legacy })
+          .eq('razorpay_sub_id', subId)
+          .select('id');
+        check(`subscription status ${legacy}`, res);
+      } else {
+        check(`subscription status ${status}`, res);
       }
-      check(`subscription status ${status}`, res);
+      if (!res.data || res.data.length === 0) {
+        console.warn(
+          `[razorpay-webhook] ${eventName}: no subscriptions row matched razorpay_sub_id`,
+          subId,
+        );
+      }
+    };
+
+    /**
+     * Update the user who owns this subscription. Matches on
+     * users.razorpay_sub_id first; if no row matched (e.g. the activation
+     * webhook never linked it) and the payload's notes carry our users.id —
+     * the same field subscription.activated uses — fall back to that user,
+     * but only when they have no sub linked yet (so an old subscription's
+     * event can't clobber a user who has since moved to a new sub). The
+     * fallback also links razorpay_sub_id so later events match directly.
+     */
+    const updateUserForSub = async (
+      label: string,
+      values: Record<string, string | null>,
+    ): Promise<void> => {
+      const bySub: DbRowsResult = await supabase
+        .from('users')
+        .update(values)
+        .eq('razorpay_sub_id', subId)
+        .select('id');
+      check(label, bySub);
+      if (bySub.data && bySub.data.length > 0) return;
+
+      if (userId) {
+        const byNotes: DbRowsResult = await supabase
+          .from('users')
+          .update({ ...values, razorpay_sub_id: subId })
+          .eq('id', userId)
+          .is('razorpay_sub_id', null)
+          .select('id');
+        check(`${label} (notes.user_id fallback)`, byNotes);
+        if (byNotes.data && byNotes.data.length > 0) {
+          console.warn(
+            `[razorpay-webhook] ${eventName}: matched user via notes.user_id, linked sub`,
+            subId,
+          );
+          return;
+        }
+      }
+
+      console.error(
+        `[razorpay-webhook] ${eventName}: no user matched razorpay_sub_id`,
+        subId,
+        userId ? `(notes.user_id ${userId} also did not match)` : '(no notes.user_id in payload)',
+      );
     };
 
     switch (eventName) {
@@ -161,13 +225,10 @@ export async function POST(req: NextRequest) {
       case 'subscription.charged': {
         // Renewal — extend to the new cycle end and make sure the user is
         // paid (a successful charge after 'halted' recovers the subscription).
-        check(
-          'extend user',
-          await supabase
-            .from('users')
-            .update({ subscription_status: 'paid', subscription_ends_at: cycleEnd })
-            .eq('razorpay_sub_id', subId),
-        );
+        await updateUserForSub('extend user', {
+          subscription_status: 'paid',
+          subscription_ends_at: cycleEnd,
+        });
         check(
           'extend subscription',
           await supabase
@@ -190,13 +251,7 @@ export async function POST(req: NextRequest) {
         // for ends (isPaid() handles the cutover via subscription_ends_at).
         await setSubStatus('completed', 'cancelled');
         if (fromUnix(sub.current_end)) {
-          check(
-            'complete user ends_at',
-            await supabase
-              .from('users')
-              .update({ subscription_ends_at: cycleEnd })
-              .eq('razorpay_sub_id', subId),
-          );
+          await updateUserForSub('complete user ends_at', { subscription_ends_at: cycleEnd });
         }
         break;
       }
@@ -204,25 +259,16 @@ export async function POST(req: NextRequest) {
       case 'subscription.halted': {
         // Renewal payments failed repeatedly and Razorpay stopped retrying.
         // Drop to free now; a later subscription.charged restores paid.
-        check(
-          'halt user',
-          await supabase
-            .from('users')
-            .update({ subscription_status: 'free' })
-            .eq('razorpay_sub_id', subId),
-        );
+        await updateUserForSub('halt user', { subscription_status: 'free' });
         await setSubStatus('halted', 'expired');
         break;
       }
 
       case 'subscription.expired': {
-        check(
-          'expire user',
-          await supabase
-            .from('users')
-            .update({ subscription_status: 'free', subscription_ends_at: null })
-            .eq('razorpay_sub_id', subId),
-        );
+        await updateUserForSub('expire user', {
+          subscription_status: 'free',
+          subscription_ends_at: null,
+        });
         await setSubStatus('expired', 'expired');
         break;
       }
@@ -238,5 +284,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
   }
 
+  // Only now is the event truly handled — keep it as 'done' for 7 days.
+  await markWebhookEventDone(eventId);
   return NextResponse.json({ received: true });
 }

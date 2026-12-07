@@ -7,7 +7,15 @@ export interface CookIngredient {
   qty: string;
 }
 
-export type CookCloseReason = 'finished' | 'dismissed';
+/** `login`: a guest tapped "Login karke save karein" on the celebration. */
+export type CookCloseReason = 'finished' | 'dismissed' | 'login';
+
+/**
+ * What the page's "Bana liya!" save did. `saved` → confetti; `failed` → retry
+ * state; `guest` → "login karke save karein" variant. Returning nothing counts
+ * as `saved`.
+ */
+export type CookFinishStatus = 'saved' | 'failed' | 'guest';
 
 export interface CookingModeProps {
   open: boolean;
@@ -19,8 +27,11 @@ export interface CookingModeProps {
   ingredients: CookIngredient[];
   /** e.g. "4 log ke liye" — shown in the Samagri sheet. */
   servingsLabel?: string;
-  /** Fired on "Bana liya!" — the page's existing mark-as-cooked handler. */
-  onFinish?: () => void | Promise<void>;
+  /**
+   * Fired on "Bana liya!" (and on "Dobara koshish karein"). Awaited — the
+   * celebration reflects the result. Should not show its own error UI/toast.
+   */
+  onFinish?: () => CookFinishStatus | void | Promise<CookFinishStatus | void>;
   onClose: (reason: CookCloseReason) => void;
   /** Button on the celebration screen, e.g. "Rating dein". */
   celebrateCta?: string;
