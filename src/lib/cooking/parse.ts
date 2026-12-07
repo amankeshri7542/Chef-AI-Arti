@@ -239,7 +239,7 @@ export function buildIngredientMatchers(names: string[]): IngredientMatcher[] {
   return names.map((name, index) => {
     const res = nameVariants(name).map(
       // allow light Hinglish inflection: pyaaz/pyaazon, tamatar/tamatron is too far — keep it modest
-      (v) => new RegExp(`(?:^|[^a-z])${escapeRe(v).replace(/ /g, '\\s+')}(?:s|e|on|en)?(?![a-z])`),
+      (v) => new RegExp(`(?:^|[^a-z])${escapeRe(v).replace(/ /g, '[\\s-]+')}(?:s|e|on|en)?(?![a-z])`),
     );
     return { index, test: (lowerText: string) => res.some((re) => re.test(lowerText)) };
   });
