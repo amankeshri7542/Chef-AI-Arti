@@ -44,7 +44,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
       <div className="flex flex-wrap gap-2">
         {chips.length === 0 && !addingNew && (
           <p className="w-full py-4 text-center text-[13px] text-muted">
-            Koi ingredient nahi! &apos;+ Aur add karo&apos; se daalo 🥕
+            Koi ingredient nahi! &apos;+ Aur add karein&apos; se daaliye 🥕
           </p>
         )}
 
@@ -66,7 +66,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
                 type="button"
                 onClick={() => removeChip(i)}
                 className="ml-0.5 -my-1 flex h-7 w-7 items-center justify-center rounded-full text-[14px] opacity-70 hover:opacity-100"
-                aria-label={`${chip.name} hatao`}
+                aria-label={`${chip.name} hatayein`}
               >
                 ✕
               </button>
@@ -83,7 +83,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ingredient likho..."
+              placeholder="Ingredient likhiye..."
               className="w-28 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted"
               autoFocus
             />
@@ -109,7 +109,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
           }}
           className="mt-3 flex h-12 items-center gap-1.5 rounded-full border border-dashed border-primary-dark px-4 text-[13px] font-medium text-primary-dark"
         >
-          + Aur add karo
+          + Aur add karein
         </button>
       )}
 

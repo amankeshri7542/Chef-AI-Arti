@@ -7,7 +7,8 @@ import { Recipe, Ingredient, UnitPreference, SubscriptionStatus } from '@/types/
 import { scaleIngredients, shouldShowScalingWarning } from '@/lib/portion';
 import { getIngredientEmoji } from '@/lib/emoji';
 import Icon, { type IconName } from '@/components/editorial/Icon';
-import { spiceLabel, regionLabel } from '@/lib/labels';
+import { spiceLabel, regionLabel, vibeLabel } from '@/lib/labels';
+import { displayMinutes } from '@/lib/recipe-time';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
 import PortionSelector from '@/components/PortionSelector/PortionSelector';
@@ -289,7 +290,7 @@ export default function RecipeDetailClient({
     }
   }
 
-  const totalMinutes = recipe.prep_time_minutes + recipe.cook_time_minutes;
+  const totalMinutes = displayMinutes(recipe);
 
   return (
     <div className="min-h-screen pb-32" style={{ background: 'var(--cream)' }}>
@@ -319,7 +320,7 @@ export default function RecipeDetailClient({
         <button
           type="button"
           onClick={() => router.back()}
-          aria-label="Wapas jao"
+          aria-label="Wapas jaayein"
           className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full"
           style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}
         >
@@ -330,7 +331,7 @@ export default function RecipeDetailClient({
         <button
           type="button"
           onClick={handleSaveToggle}
-          aria-label={isSaved ? 'Save hata do' : 'Recipe save karo'}
+          aria-label={isSaved ? 'Save hatayein' : 'Recipe save karein'}
           className="tap-spring absolute right-3 top-3 flex items-center justify-center rounded-full"
           style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}
         >
@@ -345,7 +346,7 @@ export default function RecipeDetailClient({
             <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
               {recipe.vibes.slice(0, 3).map((vibe) => (
                 <span key={vibe} style={{ background: 'rgba(255,248,240,0.92)', color: 'var(--hero-dk)', fontSize: 11.5, fontWeight: 600, padding: '4px 10px', borderRadius: 99 }}>
-                  {vibe}
+                  {vibeLabel(vibe)}
                 </span>
               ))}
             </div>
@@ -366,7 +367,7 @@ export default function RecipeDetailClient({
         <RPill icon="chili">{spiceLabel(recipe.spice_level)}</RPill>
         <RPill icon="wheat">{regionLabel(recipe.region_origin) || 'Ghar ka khana'}</RPill>
         {ratingCount >= 3 && <RPill icon="star">{avgRating.toFixed(1)}</RPill>}
-        {recipe.soak_required && <RPill icon="clock">Raat bhar bhigao</RPill>}
+        {recipe.soak_required && <RPill icon="clock">Raat bhar bhigoyein</RPill>}
       </div>
 
       <div className="flex flex-col gap-4 px-[18px] py-4">
@@ -411,7 +412,7 @@ export default function RecipeDetailClient({
             <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-[#FFF7ED] px-3 py-2" style={{ border: '1px solid #FBC08A' }}>
               <span className="text-[13px] leading-none">⚠️</span>
               <p className="text-[13px] leading-snug" style={{ color: 'var(--muted)' }}>
-                Namak thoda-thoda milao — ek baar mein mat daal dena.
+                Namak thoda-thoda milaiye — ek baar mein mat daaliye.
               </p>
             </div>
           )}
@@ -595,12 +596,15 @@ export default function RecipeDetailClient({
             className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-[13px] font-semibold"
             style={{ background: '#FFF0E6', border: '1px solid var(--border)', minHeight: 48, color: 'var(--text)' }}
           >
-            <span>📸 Community Photos</span>
+            <span className="flex items-center gap-2">
+              <Icon name="gallery" size={18} />
+              Sabki photos
+            </span>
             <span
               className="transition-transform duration-200"
-              style={{ color: 'var(--muted)', transform: photosOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              style={{ color: 'var(--muted)', transform: photosOpen ? 'rotate(-90deg)' : 'rotate(-180deg)' }}
             >
-              ▾
+              <Icon name="back" size={16} />
             </span>
           </button>
           <div
@@ -622,7 +626,14 @@ export default function RecipeDetailClient({
           className="tap-spring flex h-14 w-full items-center justify-center rounded-2xl text-[16px] font-bold text-white transition-opacity disabled:opacity-60"
           style={{ background: cooked ? '#16A34A' : 'linear-gradient(160deg, #E8640C, #BF4E06)' }}
         >
-          {cookedLoading ? 'Save ho raha hai...' : cooked ? '✅ Bana liya! Shukriya!' : '✅ Bana liya!'}
+          {cookedLoading ? (
+            'Save ho raha hai…'
+          ) : (
+            <span className="flex items-center gap-2">
+              <Icon name="check" size={20} />
+              {cooked ? 'Bana liya! Shukriya' : 'Bana liya!'}
+            </span>
+          )}
         </button>
 
         {/* Rating section — after cooking now OR on revisit if cooked before */}
@@ -631,7 +642,7 @@ export default function RecipeDetailClient({
             {!ratingSubmitted ? (
               <>
                 <p className="mb-2 text-[13px] font-medium" style={{ color: 'var(--saffron-dk)' }}>
-                  Kaise bana? Rating do! ⭐
+                  Kaisa bana? Rating dein
                 </p>
                 <StarRatingInteractive
                   value={userRating}
@@ -652,7 +663,7 @@ export default function RecipeDetailClient({
                     size="sm"
                     disabled={ratingLoading}
                   />
-                  <span className="text-[12px]" style={{ color: 'var(--muted)' }}>Rating badal sakte ho</span>
+                  <span className="text-[12px]" style={{ color: 'var(--muted)' }}>Rating badal sakte hain</span>
                 </div>
               </>
             )}

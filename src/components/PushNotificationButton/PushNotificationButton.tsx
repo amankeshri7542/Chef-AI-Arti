@@ -97,7 +97,7 @@ export default function PushNotificationButton() {
         disabled={status === 'loading' || status === 'denied'}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[14px] font-bold text-white disabled:opacity-50"
       >
-        {status === 'loading' ? 'Chalu kar rahe hain...' : '🔔 Notifications chalao'}
+        {status === 'loading' ? 'Chalu kar rahe hain...' : '🔔 Notifications chalu karein'}
       </button>
       {status === 'denied' && (
         <p className="mt-2 text-[13px] text-primary-dark">

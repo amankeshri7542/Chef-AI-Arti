@@ -21,7 +21,7 @@ export default function WhatsAppShare({
       return;
     }
     const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const text = `*${recipeName}* — Chief AI Arti pe banao!\n${appUrl}/recipe/${recipeId}`;
+    const text = `*${recipeName}* — Chief AI Arti pe banaiye!\n${appUrl}/recipe/${recipeId}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   }
 

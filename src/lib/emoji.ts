@@ -12,10 +12,11 @@ const EMOJI_MAP: Array<[string[], string]> = [
   [['bhindi', 'okra', 'lady finger', 'ladyfinger'], '🥒'],
   [['lauki', 'ghiya', 'tori', 'turai', 'cucumber', 'kheera', 'zucchini'], '🥒'],
   [['shimla', 'capsicum', 'bell pepper'], '🫑'],
-  [['matar', 'peas', 'choliya'], '🫛'],
   [['makka', 'makkai', 'bhutta', 'corn'], '🌽'],
   [['aloo', 'potato'], '🥔'],
   [['tamatar', 'tomato'], '🍅'],
+  // after tamatar — 'matar' is a substring of 'tamatar'
+  [['matar', 'peas', 'choliya'], '🫛'],
   [['pyaz', 'pyaaz', 'onion'], '🧅'],
   [['lahsun', 'lehsun', 'garlic'], '🧄'],
   [['adrak', 'ginger'], '🫚'],

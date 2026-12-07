@@ -10,8 +10,9 @@
 import type { Recipe } from '@/types/index';
 import DishImage from './DishArt';
 import Icon from './Icon';
+import { displayMinutes } from '@/lib/recipe-time';
 
-const totalMin = (r: Recipe) => r.cook_time_minutes + r.prep_time_minutes;
+const totalMin = (r: Recipe) => displayMinutes(r);
 
 function VratTag() {
   return (

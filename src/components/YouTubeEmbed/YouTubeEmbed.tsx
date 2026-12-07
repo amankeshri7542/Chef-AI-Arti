@@ -22,7 +22,7 @@ export default function YouTubeEmbed({
           className="font-semibold"
           style={{ fontSize: '13px', color: 'var(--text)' }}
         >
-          📺 Video Dekho
+          📺 Video Dekhiye
         </span>
         {channelName && (
           <span style={{ fontSize: '12px', color: 'var(--muted)' }}>

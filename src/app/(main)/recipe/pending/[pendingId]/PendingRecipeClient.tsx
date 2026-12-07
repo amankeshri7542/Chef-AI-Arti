@@ -95,7 +95,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
       <div className="tadka-host" style={{ position: 'relative', height: 260 }}>
         <DishImage recipe={heroRecipe} big priority sizes="100vw" style={{ position: 'absolute', inset: 0 }} />
         <div className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(44,24,16,0.25) 0%, transparent 35%, transparent 50%, rgba(44,24,16,0.7) 100%)' }} />
-        <button type="button" onClick={() => router.back()} aria-label="Wapas jao" className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full" style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}>
+        <button type="button" onClick={() => router.back()} aria-label="Wapas jaayein" className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full" style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}>
           <Icon name="back" size={20} color="#fff" />
         </button>
         {youtubeVideoId && <p className="pointer-events-none absolute right-2 top-4 text-white/80" style={{ fontSize: 10, zIndex: 3 }}>📺 YouTube</p>}
@@ -111,7 +111,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         {/* Arti banner */}
         <div className="r-card" style={{ padding: '12px 16px', background: 'var(--hero-lt)', borderColor: '#F5A55B', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Icon name="sparkle" size={18} color="var(--hero-dk)" />
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Arti ne yeh aapke liye banaya — try karke batao!</span>
+          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Arti ne yeh aapke liye banaya — try karke bataiye!</span>
         </div>
 
         {/* meta */}
@@ -178,13 +178,13 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
           {!result ? (
             <>
               <button type="button" disabled={loading} onClick={() => void handleCooked()} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
-                <Icon name="check" size={20} color="#fff" sw={2.4} /> {loading ? 'Ruko zara…' : 'Bana liya!'}
+                <Icon name="check" size={20} color="#fff" sw={2.4} /> {loading ? 'Zara rukiye…' : 'Bana liya!'}
               </button>
               {error && <p className="text-center" style={{ marginTop: 12, fontSize: 13, color: 'var(--hero-dk)' }}>{error}</p>}
             </>
           ) : result.alreadyCooked ? (
             <div className="r-card" style={{ padding: '16px', textAlign: 'center' }}>
-              <p style={{ fontSize: 14, color: 'var(--text)' }}>Aap pehle hi bana chuke ho 😊</p>
+              <p style={{ fontSize: 14, color: 'var(--text)' }}>Aap pehle hi bana chuke hain 😊</p>
             </div>
           ) : result.promoted ? (
             <div className="r-card tadka-host" style={{ padding: '20px 16px', textAlign: 'center', background: 'var(--green-lt)', borderColor: 'var(--green)' }}>
@@ -192,7 +192,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
               <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--green)' }}>Yeh recipe ab sabke liye library mein aa gayi</p>
               {result.recipeId && (
                 <button type="button" onClick={() => router.push('/recipe/' + result.recipeId)} className="r-cta tap-spring" style={{ marginTop: 14 }}>
-                  Library mein dekho <Icon name="chevR" size={18} color="#fff" />
+                  Library mein dekhiye <Icon name="chevR" size={18} color="#fff" />
                 </button>
               )}
             </div>

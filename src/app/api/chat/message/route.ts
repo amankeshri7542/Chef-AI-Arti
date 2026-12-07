@@ -209,7 +209,7 @@ export async function POST(req: NextRequest) {
         console.error('[chat/message] OpenAI error status:', (err as { status: number }).status);
       }
       return NextResponse.json(
-        { error: 'Arti thodi thak gayi! Thodi der mein try karo 😅' },
+        { error: 'Arti thodi thak gayi! Thodi der mein try kariye 😅' },
         { status: 500 },
       );
     }

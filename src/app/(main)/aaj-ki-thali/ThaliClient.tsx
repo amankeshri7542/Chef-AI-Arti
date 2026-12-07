@@ -13,6 +13,7 @@ import { addToKirana } from '@/lib/kirana';
 import { toast } from '@/lib/toast';
 import { haptic } from '@/lib/haptics';
 import { spiceLabel } from '@/lib/labels';
+import { displayMinutes } from '@/lib/recipe-time';
 
 type SlotKey = 'nashta' | 'dopahar' | 'raat';
 
@@ -201,7 +202,7 @@ export default function ThaliClient({ userId }: { userId: string }) {
           <div className="t-overline" style={{ color: 'var(--hero-dk)', marginBottom: 8 }}>Aaj ka plan</div>
           <h2 className="t-display" style={{ margin: 0, fontSize: 25, color: 'var(--text)', maxWidth: 330 }}>Har meal ka decision ek baar mein</h2>
           <p style={{ margin: '8px 0 0', color: 'var(--muted)', fontSize: 14, lineHeight: 1.6 }}>
-            Arti aapki pasand ke hisaab se nashta, dopahar aur raat ka khaana chunti hai. Koi dish na jache toh &quot;Badlo&quot; dabaiye.
+            Arti aapki pasand ke hisaab se nashta, dopahar aur raat ka khaana chunti hai. Koi dish na jache toh &quot;Badlein&quot; dabaiye.
           </p>
         </section>
 
@@ -246,7 +247,7 @@ export default function ThaliClient({ userId }: { userId: string }) {
                         <span className="min-w-0 flex-1">
                           <span className="t-display block" style={{ fontSize: 18, color: 'var(--text)', lineHeight: 1.25 }}>{recipe.name_hinglish}</span>
                           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" style={{ color: 'var(--muted)' }}>
-                            <span>{recipe.cook_time_minutes + recipe.prep_time_minutes} min</span>
+                            <span>{displayMinutes(recipe)} min</span>
                             <span aria-hidden>·</span>
                             <span>{spiceLabel(recipe.spice_level)}</span>
                           </span>
@@ -264,7 +265,7 @@ export default function ThaliClient({ userId }: { userId: string }) {
                           <span className={isSwapping ? 'animate-spin' : undefined} style={{ display: 'inline-flex' }}>
                             <Icon name="refresh" size={18} color="var(--hero-dk)" />
                           </span>
-                          Badlo
+                          Badlein
                         </button>
                       )}
                     </div>

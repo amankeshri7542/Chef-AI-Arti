@@ -22,10 +22,10 @@ export default function SeetiCard({ info, count, target, onAdd, onUndo, onReset,
   const est = seetiEstimateMinutes(lo, target);
 
   return (
-    <section className={s.card} aria-label="Seeti gino">
+    <section className={s.card} aria-label="Seeti ginein">
       <div className={s.cardHead}>
         <Icon name="pot" size={20} color="var(--hero-dk)" />
-        Seeti gino
+        Seeti ginein
       </div>
       <p className={s.cardSub}>
         {fromText

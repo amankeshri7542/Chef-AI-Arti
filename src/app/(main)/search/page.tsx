@@ -224,7 +224,7 @@ function GenerateButton({
   }
   return (
     <button type="button" onClick={onGenerate} className="r-cta tap-spring">
-      <Icon name="sparkle" size={20} color="#fff" /> Haan Arti, bana do!
+      <Icon name="sparkle" size={20} color="#fff" /> Haan Arti, bana dijiye!
     </button>
   );
 }
@@ -445,8 +445,8 @@ export default function SearchPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
             <BackButton fallback="/home" className="bg-[var(--hero-lt)] text-[var(--hero-dk)]" />
             <div>
-              <div className="t-overline" style={{ color: 'var(--hero-dk)' }}>Recipe Dhundho</div>
-              <div className="t-ital" style={{ fontSize: 16, color: 'var(--text)' }}>Kuch bhi likho — aloo, dal, biryani…</div>
+              <div className="t-overline" style={{ color: 'var(--hero-dk)' }}>Recipe Dhoondhiye</div>
+              <div className="t-ital" style={{ fontSize: 16, color: 'var(--text)' }}>Kuch bhi likhiye — aloo, dal, biryani…</div>
             </div>
           </div>
 

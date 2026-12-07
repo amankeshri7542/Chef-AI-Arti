@@ -356,7 +356,7 @@ export default function FridgeClient({ initialRemaining }: { initialRemaining: n
                 <h2 className="t-display mt-2" style={{ fontSize: 22, color: 'var(--text)' }}>In ingredients ke liye custom recipe?</h2>
                 <p className="mt-2 text-[14px] leading-6" style={{ color: 'var(--muted)' }}>Arti trusted video sources se ek workable recipe bana sakti hai.</p>
                 <button type="button" onClick={() => void handleGenerate()} className="r-cta tap-spring mt-5" aria-busy={generating}>
-                  <Icon name="sparkle" size={20} color="#fff" /> Custom recipe banao
+                  <Icon name="sparkle" size={20} color="#fff" /> Custom recipe banaiye
                 </button>
                 {genError && <p role="alert" className="mt-3 text-[13px]" style={{ color: 'var(--danger-dk)' }}>{genError}</p>}
               </>

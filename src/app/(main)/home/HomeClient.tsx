@@ -264,9 +264,9 @@ export default function HomeClient({
   const showExploreTeaser = !isAuthenticated || cookedCount < 5;
 
   const featureCards: FeatureCardDef[] = [
-    { icon: 'camera', title: 'Fridge Scan', subtitle: 'Photo lo, ingredients pehchano', bg: 'var(--tile-1)', onClick: () => router.push('/fridge') },
-    { icon: 'chat', title: 'Chef Arti', subtitle: 'Normal Hinglish mein poochho', bg: 'var(--tile-2)', onClick: () => router.push('/chat') },
-    { icon: 'pot', title: 'Bacha Hua', subtitle: 'Leftovers ko nayi dish banao', bg: 'var(--tile-3)', onClick: () => router.push('/bacha-hua') },
+    { icon: 'camera', title: 'Fridge Scan', subtitle: 'Photo lein, ingredients pehchanein', bg: 'var(--tile-1)', onClick: () => router.push('/fridge') },
+    { icon: 'chat', title: 'Chef Arti', subtitle: 'Normal Hinglish mein poochhiye', bg: 'var(--tile-2)', onClick: () => router.push('/chat') },
+    { icon: 'pot', title: 'Bacha Hua', subtitle: 'Leftovers ko nayi dish banaiye', bg: 'var(--tile-3)', onClick: () => router.push('/bacha-hua') },
     { icon: 'thali', title: 'Aaj ki Thali', subtitle: 'Teen waqt ka simple plan', bg: 'var(--tile-4)', onClick: () => router.push('/aaj-ki-thali') },
   ];
 
@@ -284,7 +284,7 @@ export default function HomeClient({
 
           <button type="button" onClick={() => router.push('/search')} className="search-launch tap-spring flex w-full items-center gap-3 px-4 text-left" aria-label="Recipe search kholein">
             <Icon name="search" size={19} color="var(--hero-dk)" />
-            <span className="flex-1 text-[14.5px]" style={{ color: 'var(--muted)' }}>Dish, ingredient ya mood se dhundho</span>
+            <span className="flex-1 text-[14.5px]" style={{ color: 'var(--muted)' }}>Dish, ingredient ya mood se dhoondhein</span>
             <span className="r-pill" style={{ height: 30, padding: '0 10px', fontSize: 11, color: 'var(--hero-dk)' }}>Khoj</span>
           </button>
         </header>
@@ -323,8 +323,8 @@ export default function HomeClient({
           <button type="button" onClick={onSurprise} disabled={surpriseLoading} aria-busy={surpriseLoading} className="surprise-card tap-spring r-card card-entry stg-5 mt-3 flex min-h-16 w-full items-center gap-3 px-4 text-left disabled:opacity-60">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px]" style={{ background: 'var(--hero-lt)' }}><Icon name="dice" size={22} color="var(--terracotta)" /></span>
             <span className="flex-1">
-              <span style={{ display: 'block', fontWeight: 650, fontSize: 15, color: 'var(--text)' }}>{surpriseLoading ? 'Aapke liye dhundh rahe hain…' : 'Decision Arti par chhodo'}</span>
-              <span className="t-caption">Ek achhi recipe surprise mein pao</span>
+              <span style={{ display: 'block', fontWeight: 650, fontSize: 15, color: 'var(--text)' }}>{surpriseLoading ? 'Aapke liye dhundh rahe hain…' : 'Decision Arti par chhodiye'}</span>
+              <span className="t-caption">Ek achhi recipe surprise mein paiye</span>
             </span>
             <Icon name="chevR" size={18} color="var(--muted)" />
           </button>

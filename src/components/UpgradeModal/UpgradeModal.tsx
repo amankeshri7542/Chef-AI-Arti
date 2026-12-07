@@ -11,9 +11,9 @@ interface UpgradeModalProps {
 }
 
 const BENEFITS: { icon: IconName; title: string; sub: string }[] = [
-  { icon: 'chat', title: 'Unlimited Chef Arti', sub: 'Jitna poochho, koi limit nahi' },
+  { icon: 'chat', title: 'Unlimited Chef Arti', sub: 'Jitna poochhein, koi limit nahi' },
   { icon: 'camera', title: 'Roz fridge scan', sub: 'Jo hai, usi se recipe' },
-  { icon: 'share', title: 'WhatsApp par share', sub: 'Recipe parivar ko bhejo' },
+  { icon: 'share', title: 'WhatsApp par share', sub: 'Recipe parivar ko bhejiye' },
   { icon: 'sparkle', title: 'Aapke liye nayi recipes', sub: 'Arti khaas aapke liye banaye' },
 ];
 
@@ -176,7 +176,7 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
               </p>
 
               <button type="button" onClick={goHome} className="r-cta tap-spring mt-5">
-                Chalo, kuch banayein <Icon name="chevR" size={18} color="#fff" />
+                Chaliye, kuch banayein <Icon name="chevR" size={18} color="#fff" />
               </button>
 
               {/* Countdown progress bar */}

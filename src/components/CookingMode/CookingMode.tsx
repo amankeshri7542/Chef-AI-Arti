@@ -626,9 +626,9 @@ export default function CookingMode({
                 role="switch"
                 aria-checked={readAloud}
                 onClick={toggleReadAloud}
-                aria-label="Bol kar sunao — har step apne aap padh kar sunayein"
+                aria-label="Bol kar sunaiye — har step apne aap padh kar sunayein"
               >
-                Bol kar sunao
+                Bol kar sunaiye
                 <span className={`${s.track} ${readAloud ? s.trackOn : ''}`} aria-hidden="true" />
               </button>
             )}
