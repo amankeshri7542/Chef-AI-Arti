@@ -1,5 +1,4 @@
-import OpenAI from 'openai';
-import { CHAT_MODEL } from '@/lib/openai';
+import { CHAT_MODEL, getOpenAI } from '@/lib/openai';
 import {
   searchYouTubeRecipeCandidates,
   extractTranscript,
@@ -8,7 +7,6 @@ import {
 import type { Ingredient, RecipeStep, VibeBadgeKey } from '@/types/index';
 import { isRecipeDiet, type RecipeDietValue } from '@/lib/personalization';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 /**
  * Shape of a CASE 2 GPT-generated recipe. A loose subset of Recipe —
@@ -69,7 +67,7 @@ export async function generateRecipe(
     ? `${SYSTEM_PROMPT}\n\n${segmentContext}`
     : SYSTEM_PROMPT;
 
-  const res = await openai.chat.completions.create({
+  const res = await getOpenAI().chat.completions.create({
     model: CHAT_MODEL,
     messages: [
       { role: 'system', content: systemContent },
@@ -168,7 +166,7 @@ export async function extractRecipeFromTranscript(
       ? `${TRANSCRIPT_SYSTEM_PROMPT}\n\n${ctx.segmentContext}`
       : TRANSCRIPT_SYSTEM_PROMPT;
 
-    const res = await openai.chat.completions.create({
+    const res = await getOpenAI().chat.completions.create({
       model: TRANSCRIPT_MODEL,
       messages: [
         { role: 'system', content: systemContent },

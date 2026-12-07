@@ -6,12 +6,19 @@ export const CHAT_MODEL      = process.env.OPENAI_CHAT_MODEL      || 'gpt-5-mini
 export const SUMMARY_MODEL   = process.env.OPENAI_SUMMARY_MODEL   || 'gpt-4o-mini';
 export const EMBEDDING_MODEL = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small';
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+// Created on first use, not at import: `next build` imports every route to
+// collect page data, and a missing key (e.g. Vercel preview env) must not fail
+// the build.
+let _openai: OpenAI | null = null;
+export function getOpenAI(): OpenAI {
+  if (!_openai) _openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  return _openai;
+}
 
 export type OAIMessage = OpenAI.Chat.ChatCompletionMessageParam;
 
 export async function getEmbedding(text: string): Promise<number[]> {
-  const res = await openai.embeddings.create({ model: EMBEDDING_MODEL, input: text });
+  const res = await getOpenAI().embeddings.create({ model: EMBEDDING_MODEL, input: text });
   return res.data[0].embedding;
 }
 
@@ -19,7 +26,7 @@ export async function validateImage(
   imageBase64: string,
 ): Promise<{ valid: boolean; reason: string }> {
   try {
-    const res = await openai.chat.completions.create({
+    const res = await getOpenAI().chat.completions.create({
       model: VISION_MODEL,
       messages: [
         {
@@ -60,7 +67,7 @@ export async function validateFoodPhoto(
   imageBase64: string,
 ): Promise<{ valid: boolean; reason: string }> {
   try {
-    const res = await openai.chat.completions.create({
+    const res = await getOpenAI().chat.completions.create({
       model: VISION_MODEL,
       messages: [
         {
@@ -99,7 +106,7 @@ export async function extractIngredients(
   opts: { throwOnError?: boolean } = {},
 ): Promise<Array<{ name: string; confidence: number }>> {
   try {
-    const res = await openai.chat.completions.create({
+    const res = await getOpenAI().chat.completions.create({
       model: VISION_MODEL,
       messages: [
         {
@@ -138,7 +145,7 @@ export async function chatCompletion(
   messages: OpenAI.Chat.ChatCompletionMessageParam[],
   model?: string,
 ): Promise<string> {
-  const res = await openai.chat.completions.create({
+  const res = await getOpenAI().chat.completions.create({
     model: model ?? CHAT_MODEL,
     messages,
   });
