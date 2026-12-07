@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkEnabled } from "@/lib/clerk-enabled";
 import type { Metadata, Viewport } from "next";
 import { Poppins, Noto_Sans_Devanagari, Playfair_Display } from "next/font/google";
 import "./globals.css";
@@ -69,12 +70,16 @@ export default function RootLayout({
       className={`${poppins.variable} ${devanagari.variable} ${playfair.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ClerkProvider>
-          <PHProvider>
-            <SWUpdater />
-            {children}
-          </PHProvider>
-        </ClerkProvider>
+        {clerkEnabled ? (
+          <ClerkProvider>
+            <PHProvider>
+              <SWUpdater />
+              {children}
+            </PHProvider>
+          </ClerkProvider>
+        ) : (
+          <PHProvider>{children}</PHProvider>
+        )}
       </body>
     </html>
   );

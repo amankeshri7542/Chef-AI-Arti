@@ -3,6 +3,7 @@
 import { AuthenticateWithRedirectCallback } from '@clerk/nextjs';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clerkEnabled } from '@/lib/clerk-enabled';
 
 // After Google OAuth completes, Clerk calls this page.
 // AuthenticateWithRedirectCallback handles the token exchange and redirects.
@@ -41,10 +42,12 @@ export default function SsoCallbackPage() {
         <p className="mt-3 text-sm text-muted">Login ho rahi hai...</p>
         <div className="mt-3 h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
+      {clerkEnabled && (
       <AuthenticateWithRedirectCallback
         signInForceRedirectUrl="/api/users/sync-redirect"
         signUpForceRedirectUrl="/api/users/sync-redirect"
       />
+      )}
     </>
   );
 }

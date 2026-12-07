@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { useUser } from '@clerk/nextjs';
+import { useIsSignedIn } from '@/lib/use-signed-in';
 import { toast } from '@/lib/toast';
 import CollectionCard from '@/components/CollectionCard/CollectionCard';
 import BackButton from '@/components/BackButton/BackButton';
@@ -231,7 +231,7 @@ function GenerateButton({
 
 export default function SearchPage() {
   const router = useRouter();
-  const { isSignedIn } = useUser();
+  const isSignedIn = useIsSignedIn();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
