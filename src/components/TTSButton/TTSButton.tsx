@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { speakText, stopSpeaking, isTTSSupported } from '@/lib/tts';
+import Icon from '@/components/editorial/Icon';
 
 interface TTSButtonProps {
   text: string;
@@ -16,6 +17,10 @@ export default function TTSButton({ text }: TTSButtonProps) {
   useEffect(() => {
     setSupported(isTTSSupported());
   }, []);
+
+  // Leaving the page (unmount) must silence Arti — speech otherwise keeps
+  // reading the old recipe over the next screen.
+  useEffect(() => () => stopSpeaking(), []);
 
   if (!supported) return null;
 
@@ -36,9 +41,10 @@ export default function TTSButton({ text }: TTSButtonProps) {
     <button
       type="button"
       onClick={handleToggle}
-      className="flex h-12 items-center gap-2 rounded-full border border-[#E8DDD0] bg-white px-4 text-[13px] font-medium text-[#1A1A1A] active:bg-[#FFF0E6]"
+      className="tap-spring flex h-12 items-center gap-2 rounded-full border border-border bg-card px-4 text-[14px] font-medium text-foreground active:bg-primary-light"
     >
-      {speaking ? '⏹ Band karo' : '🔊 Suno'}
+      <Icon name={speaking ? 'stop' : 'speaker'} size={18} color="var(--hero-dk)" />
+      {speaking ? 'Band karein' : 'Suniye'}
     </button>
   );
 }

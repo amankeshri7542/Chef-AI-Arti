@@ -90,22 +90,22 @@ export default function PushNotificationButton() {
   }
 
   return (
-    <div className="rounded-2xl border border-[#E8DDD0] bg-white px-4 py-3">
+    <div className="rounded-2xl border border-border bg-white px-4 py-3">
       <button
         type="button"
         onClick={handleSubscribe}
         disabled={status === 'loading' || status === 'denied'}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E8640C] text-[14px] font-bold text-white disabled:opacity-50"
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-[14px] font-bold text-white disabled:opacity-50"
       >
         {status === 'loading' ? 'Chalu kar rahe hain...' : '🔔 Notifications chalao'}
       </button>
       {status === 'denied' && (
-        <p className="mt-2 text-[13px] text-[#BF4E06]">
+        <p className="mt-2 text-[13px] text-primary-dark">
           Notifications band hain — phone settings se allow karein.
         </p>
       )}
       {status === 'error' && (
-        <p className="mt-2 text-[13px] text-[#BF4E06]">Kuch gadbad ho gayi, dobara try karein.</p>
+        <p className="mt-2 text-[13px] text-primary-dark">Kuch gadbad ho gayi, dobara try karein.</p>
       )}
     </div>
   );

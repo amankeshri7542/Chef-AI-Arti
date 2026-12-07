@@ -43,7 +43,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
       {/* Chip list */}
       <div className="flex flex-wrap gap-2">
         {chips.length === 0 && !addingNew && (
-          <p className="w-full py-4 text-center text-[13px] text-[#806244]">
+          <p className="w-full py-4 text-center text-[13px] text-muted">
             Koi ingredient nahi! &apos;+ Aur add karo&apos; se daalo 🥕
           </p>
         )}
@@ -56,7 +56,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
               className="flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-medium"
               style={
                 confirmed
-                  ? { background: '#FDE8D8', color: '#BF4E06' }
+                  ? { background: '#FDE8D8', color: 'var(--hero-dk)' }
                   : { background: '#F3F0FF', color: '#6B46C1' }
               }
             >
@@ -76,7 +76,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
 
         {/* Inline add input */}
         {addingNew && (
-          <div className="flex items-center gap-1 rounded-full border border-[#E8640C] bg-white px-3 py-1">
+          <div className="flex items-center gap-1 rounded-full border border-primary bg-white px-3 py-1">
             <input
               ref={inputRef}
               type="text"
@@ -84,13 +84,13 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Ingredient likho..."
-              className="w-28 bg-transparent text-[13px] text-[#1A1A1A] outline-none placeholder:text-[#806244]"
+              className="w-28 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted"
               autoFocus
             />
             <button
               type="button"
               onClick={commitAdd}
-              className="text-[13px] text-[#BF4E06] font-bold"
+              className="text-[13px] text-primary-dark font-bold"
               aria-label="Add karein"
             >
               ✓
@@ -107,7 +107,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
             setAddingNew(true);
             setTimeout(() => inputRef.current?.focus(), 50);
           }}
-          className="mt-3 flex h-12 items-center gap-1.5 rounded-full border border-dashed border-[#BF4E06] px-4 text-[13px] font-medium text-[#BF4E06]"
+          className="mt-3 flex h-12 items-center gap-1.5 rounded-full border border-dashed border-primary-dark px-4 text-[13px] font-medium text-primary-dark"
         >
           + Aur add karo
         </button>
@@ -115,7 +115,7 @@ export default function IngredientChips({ chips, onChange }: IngredientChipsProp
 
       {/* Unconfirmed hint */}
       {hasUnconfirmed && (
-        <p className="mt-3 text-[12px] text-[#806244]">
+        <p className="mt-3 text-[12px] text-muted">
           ❓ wale items check karein — hum sure nahi hain
         </p>
       )}

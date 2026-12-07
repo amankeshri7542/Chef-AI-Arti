@@ -22,7 +22,7 @@ export default function ArtiLoader({
       <span className="animate-pot-stir" style={{ fontSize: size, lineHeight: 1 }}>
         🍲
       </span>
-      <p className="flex items-center gap-1 text-[13px] font-medium text-[#806244]">
+      <p className="flex items-center gap-1 text-[13px] font-medium text-muted">
         {message}
         <span className="flex gap-[3px]">
           {[0, 1, 2].map((i) => (
@@ -32,7 +32,7 @@ export default function ArtiLoader({
               style={{
                 width: 4,
                 height: 4,
-                background: '#E8640C',
+                background: 'var(--hero)',
                 animationDelay: `${i * 0.16}s`,
               }}
             />

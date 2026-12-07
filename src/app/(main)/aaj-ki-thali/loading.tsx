@@ -1,18 +1,6 @@
 export default function ThaliLoading() {
   return (
     <div className="min-h-screen bg-[#FFFDF9] pb-24">
-      <style>{`
-        @keyframes skel-shimmer {
-          0% { background-position: -200% 0 }
-          100% { background-position: 200% 0 }
-        }
-        .skel-shine {
-          background: linear-gradient(90deg, #F5EDE3 0%, #FDDBC2 50%, #F5EDE3 100%);
-          background-size: 200% 100%;
-          animation: skel-shimmer 1.5s infinite;
-          border-radius: 8px;
-        }
-      `}</style>
 
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-[#E8DDD0] bg-white px-4 py-3">

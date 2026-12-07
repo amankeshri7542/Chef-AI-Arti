@@ -11,6 +11,7 @@ import Icon, { type IconName } from '@/components/editorial/Icon';
 import { Steam } from '@/components/editorial/DishArt';
 import { Divider, SectionHead } from '@/components/editorial/SectionHead';
 import { RecipeCardV } from '@/components/editorial/RecipeCards';
+import { useKiranaPendingCount } from '@/lib/kirana';
 
 interface HomeClientProps {
   initialRecipes: Recipe[];
@@ -51,6 +52,121 @@ interface FeatureCardDef {
   onClick: () => void;
 }
 
+interface StreakData {
+  thisWeekDays: number;
+  currentStreakDays: number;
+  totalCooks: number;
+  weekCookedDays?: number[];
+  todayIndex?: number;
+}
+
+const WEEK_SHORT = ['So', 'Ma', 'Bu', 'Gu', 'Shu', 'Sha', 'Ra'];
+const WEEK_FULL = ['Somvar', 'Mangalvar', 'Budhvar', 'Guruvar', 'Shukravar', 'Shanivar', 'Ravivar'];
+
+/** Monday-first weekday index (0 = Mon) for today in IST. */
+function istTodayIndex(): number {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date());
+  const idx = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(day);
+  return idx >= 0 ? idx : 0;
+}
+
+/** Warm, guilt-free weekly cooking card. Hidden on error. */
+function CookingWeekCard({ onCook }: { onCook: () => void }) {
+  const [data, setData] = useState<StreakData | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/users/streak', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((d: StreakData) => {
+        if (typeof d?.thisWeekDays !== 'number') throw new Error('bad payload');
+        setData(d);
+        setState('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState('error');
+      });
+    return () => controller.abort();
+  }, []);
+
+  if (state === 'error') return null;
+
+  if (state === 'loading' || !data) {
+    return (
+      <div className="r-card" style={{ padding: 16 }} aria-hidden>
+        <div className="skel-shine" style={{ width: '55%', height: 20 }} />
+        <div className="skel-shine" style={{ width: '75%', height: 13, marginTop: 8 }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+          {WEEK_SHORT.map((d) => (
+            <div key={d} className="skel-shine" style={{ width: 30, height: 30, borderRadius: '50%' }} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const todayIdx = typeof data.todayIndex === 'number' ? data.todayIndex : istTodayIndex();
+  const cooked = new Set(data.weekCookedDays ?? []);
+  const cookedToday = cooked.has(todayIdx);
+  const days = data.thisWeekDays;
+
+  let headline: string;
+  let sub: string;
+  if (days === 0) {
+    headline = 'Aaj kuch banayein?';
+    sub = data.totalCooks > 0 ? `Ab tak ${data.totalCooks} baar Arti ke saath banaya hai 🌿` : 'Pehli recipe banaiye — Arti saath hai 🌿';
+  } else {
+    headline = `Is hafte ${days} din banaya 🔥`;
+    if (cookedToday && data.currentStreakDays >= 2) sub = `${data.currentStreakDays} din se lagataar — bahut badhiya!`;
+    else if (cookedToday) sub = 'Aaj ka khaana ban gaya — shabaash!';
+    else sub = 'Aaj kya banayein? Arti ke paas ideas hain.';
+  }
+
+  return (
+    <section className="r-card card-entry" style={{ padding: 16 }} aria-label="Is hafte ki rasoi">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="t-overline" style={{ color: 'var(--hero-dk)' }}>Is hafte ki rasoi</div>
+          <p className="t-display" style={{ margin: '4px 0 2px', fontSize: 19, color: 'var(--text)' }}>{headline}</p>
+          <p className="t-caption" style={{ margin: 0 }}>{sub}</p>
+        </div>
+        {!cookedToday && (
+          <button type="button" onClick={onCook} className="r-pill tap-spring shrink-0" style={{ height: 48, color: 'var(--hero-dk)', fontWeight: 600 }}>
+            <Icon name="thali" size={16} color="var(--hero-dk)" /> Ideas
+          </button>
+        )}
+      </div>
+      <ol className="m-0 mt-3.5 flex list-none justify-between p-0" aria-label="Somvar se Ravivar">
+        {WEEK_SHORT.map((label, i) => {
+          const isCooked = cooked.has(i);
+          const isToday = i === todayIdx;
+          const isFuture = i > todayIdx;
+          return (
+            <li key={label} className="flex flex-col items-center gap-1" aria-label={`${WEEK_FULL[i]}${isCooked ? ', banaya' : ''}${isToday ? ', aaj' : ''}`}>
+              <span
+                aria-hidden
+                className="grid place-items-center rounded-full"
+                style={{
+                  width: 30,
+                  height: 30,
+                  background: isCooked ? 'var(--saffron)' : 'transparent',
+                  border: isCooked ? 'none' : `1.5px ${isFuture ? 'dashed' : 'solid'} ${isToday ? 'var(--saffron)' : 'var(--border)'}`,
+                  boxShadow: isToday ? '0 0 0 3px var(--saffron-lt)' : undefined,
+                  opacity: isFuture ? 0.6 : 1,
+                }}
+              >
+                {isCooked && <Icon name="check" size={15} color="#fff" sw={2.6} />}
+              </span>
+              <span aria-hidden style={{ fontSize: 11, fontWeight: isToday ? 700 : 500, color: isToday ? 'var(--saffron-dk)' : 'var(--muted)' }}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 export default function HomeClient({
   initialRecipes,
   regionalRecipes = [],
@@ -69,6 +185,7 @@ export default function HomeClient({
   const [surpriseLoading, setSurpriseLoading] = useState(false);
   const [subtitle, setSubtitle] = useState('Aaj ki rasoi aasaan banate hain.');
   const [recGroups, setRecGroups] = useState<RecommendationGroup[]>([]);
+  const kiranaCount = useKiranaPendingCount();
 
   useEffect(() => {
     setSubtitle(timeSubtitle());
@@ -183,8 +300,14 @@ export default function HomeClient({
           </div>
         </section>
 
+        {isAuthenticated && (
+          <div style={{ padding: '14px 18px 0' }}>
+            <CookingWeekCard onCook={() => router.push('/aaj-ki-thali')} />
+          </div>
+        )}
+
         <section style={{ padding: '24px 18px 0' }}>
-          <SectionHead over="Quick actions" title="Kaise madad chahiye?" />
+          <SectionHead over="Ek tap mein" title="Kaise madad chahiye?" />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 14 }}>
             {featureCards.map((feature, index) => (
               <button key={feature.title} type="button" onClick={feature.onClick} className={`feature-card tap-spring card-entry stg-${index + 1}`} style={{ background: feature.bg, color: '#fff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'left' }}>
@@ -202,6 +325,22 @@ export default function HomeClient({
             <span className="flex-1">
               <span style={{ display: 'block', fontWeight: 650, fontSize: 15, color: 'var(--text)' }}>{surpriseLoading ? 'Aapke liye dhundh rahe hain…' : 'Decision Arti par chhodo'}</span>
               <span className="t-caption">Ek achhi recipe surprise mein pao</span>
+            </span>
+            <Icon name="chevR" size={18} color="var(--muted)" />
+          </button>
+
+          <button type="button" onClick={() => router.push('/kirana')} className="tap-spring r-card card-entry stg-6 mt-3 flex min-h-16 w-full items-center gap-3 px-4 text-left" aria-label={kiranaCount > 0 ? `Kirana list, ${kiranaCount} cheezein leni hain` : 'Kirana list'}>
+            <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[15px]" style={{ background: 'var(--green-lt)' }}>
+              <Icon name="check" size={21} color="var(--green)" sw={2.2} />
+              {kiranaCount > 0 && (
+                <span aria-hidden className="absolute grid place-items-center rounded-full text-[11px] font-bold text-white" style={{ top: -6, right: -6, minWidth: 22, height: 22, padding: '0 5px', background: 'var(--saffron)', border: '2px solid var(--card)' }}>
+                  {kiranaCount > 99 ? '99+' : kiranaCount}
+                </span>
+              )}
+            </span>
+            <span className="flex-1">
+              <span style={{ display: 'block', fontWeight: 650, fontSize: 15, color: 'var(--text)' }}>Kirana list</span>
+              <span className="t-caption">{kiranaCount > 0 ? `${kiranaCount} cheezein leni hain` : 'Recipe ka saaman ek jagah, WhatsApp pe bhejein'}</span>
             </span>
             <Icon name="chevR" size={18} color="var(--muted)" />
           </button>

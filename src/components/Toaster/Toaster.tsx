@@ -8,7 +8,7 @@ interface ActiveToast extends ToastPayload {
 }
 
 const TONE_STYLE: Record<ToastPayload['tone'], { bg: string; border: string; emoji: string }> = {
-  info: { bg: '#FFFFFF', border: '#E8DDD0', emoji: '💬' },
+  info: { bg: '#FFFFFF', border: 'var(--border)', emoji: '💬' },
   success: { bg: '#F0FAF4', border: '#9FE1CB', emoji: '✅' },
   error: { bg: '#FFF3EC', border: '#FBC08A', emoji: '😕' },
 };
@@ -50,7 +50,7 @@ export default function Toaster() {
             style={{ background: tone.bg, border: `1px solid ${tone.border}` }}
           >
             <span className="text-[18px] leading-none">{tone.emoji}</span>
-            <span className="flex-1 text-[13px] font-medium text-[#2C1810]">{t.message}</span>
+            <span className="flex-1 text-[13px] font-medium text-foreground">{t.message}</span>
           </button>
         );
       })}

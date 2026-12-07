@@ -7,6 +7,7 @@ import { Recipe, Ingredient, UnitPreference, SubscriptionStatus } from '@/types/
 import { scaleIngredients, shouldShowScalingWarning } from '@/lib/portion';
 import { getIngredientEmoji } from '@/lib/emoji';
 import Icon, { type IconName } from '@/components/editorial/Icon';
+import { spiceLabel, regionLabel } from '@/lib/labels';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
 import PortionSelector from '@/components/PortionSelector/PortionSelector';
@@ -22,6 +23,7 @@ import YouTubeEmbed from '@/components/YouTubeEmbed/YouTubeEmbed';
 import PostCookSuggestions from '@/components/PostCookSuggestions/PostCookSuggestions';
 import { toast } from '@/lib/toast';
 import { haptic } from '@/lib/haptics';
+import AddToKirana from '@/components/AddToKirana/AddToKirana';
 import CookingMode, { useSamagriChecks, samagriKey, type CookIngredient, type CookCloseReason } from '@/components/CookingMode';
 
 interface UserProps {
@@ -252,10 +254,6 @@ export default function RecipeDetailClient({
 
   const totalMinutes = recipe.prep_time_minutes + recipe.cook_time_minutes;
 
-  const REGION_LABEL: Record<string, string> = {
-    'pan-north-indian': 'North India',
-  };
-
   return (
     <div className="min-h-screen pb-32" style={{ background: 'var(--cream)' }}>
       {/* Hero — full-bleed photo (or DishArt fallback), 290px, tadka sweep */}
@@ -328,8 +326,8 @@ export default function RecipeDetailClient({
       <div className="no-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '14px 18px 0' }}>
         <RPill icon="clock">{totalMinutes} min</RPill>
         <RPill icon="users">{portionSize} log</RPill>
-        <RPill icon="chili">{recipe.spice_level}</RPill>
-        <RPill icon="wheat">{REGION_LABEL[recipe.region_origin] ?? recipe.region_origin}</RPill>
+        <RPill icon="chili">{spiceLabel(recipe.spice_level)}</RPill>
+        <RPill icon="wheat">{regionLabel(recipe.region_origin) || 'Ghar ka khana'}</RPill>
         {ratingCount >= 3 && <RPill icon="star">{avgRating.toFixed(1)}</RPill>}
         {recipe.soak_required && <RPill icon="clock">Raat bhar bhigao</RPill>}
       </div>
@@ -463,6 +461,7 @@ export default function RecipeDetailClient({
               );
             })}
           </div>
+          <AddToKirana recipeName={recipe.name_hinglish} ingredients={cookIngredients} className="mt-3" />
         </section>
 
         {/* Steps — Vidhi (static, readable list for browsing; cooking happens in Cook Mode) */}
@@ -637,10 +636,10 @@ export default function RecipeDetailClient({
           type="button"
           onClick={() => showLoginPrompt('Chat')}
           className="fixed bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full shadow-lg"
-          style={{ background: '#E8640C' }}
-          aria-label="Chat kholo"
+          style={{ background: 'var(--saffron)', color: '#fff' }}
+          aria-label="Arti se baat karein"
         >
-          <span className="text-2xl">💬</span>
+          <Icon name="chat" size={26} />
         </button>
       )}
 

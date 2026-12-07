@@ -2,15 +2,15 @@ import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { Poppins, Noto_Sans_Devanagari, Playfair_Display } from "next/font/google";
 import "./globals.css";
-import "./premium-ui.css";
-import "./production-overrides.css";
 import SWUpdater from "@/components/SWUpdater/SWUpdater";
 import PHProvider from "@/components/PHProvider/PHProvider";
 
 const poppins = Poppins({
   variable: "--font-poppins",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  // 700 is used for bold labels and buttons (and weight 650 resolves to it);
+  // without the real face the browser synthesises a smeared faux bold.
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -18,6 +18,8 @@ const playfair = Playfair_Display({
   variable: "--font-playfair",
   subsets: ["latin"],
   weight: ["500", "600", "700"],
+  // .t-ital (italic taglines) needs a real italic face, not a slanted fake.
+  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -66,7 +68,7 @@ export default function RootLayout({
       lang="hi"
       className={`${poppins.variable} ${devanagari.variable} ${playfair.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#FFFDF9] text-[#1A1A1A]">
+      <body className="min-h-full flex flex-col">
         <ClerkProvider>
           <PHProvider>
             <SWUpdater />

@@ -2,9 +2,9 @@ import RecipeGridSkeleton from '@/components/Skeletons/RecipeGridSkeleton';
 
 export default function SearchPageSkeleton() {
   return (
-    <div className="flex flex-col min-h-full bg-[#FFFAF6]">
+    <div className="flex min-h-full flex-col bg-background" aria-busy="true" aria-label="Load ho raha hai">
       {/* Sticky header skeleton */}
-      <div className="sticky top-0 z-10 bg-white px-4 pt-3 pb-2" style={{ borderBottom: '1px solid #E8DDD0' }}>
+      <div className="screen-header">
         {/* Title bar */}
         <div className="flex items-center gap-2 mb-2">
           <div className="skel-shine" style={{ width: 36, height: 36, borderRadius: '50%' }} />

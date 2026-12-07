@@ -20,10 +20,10 @@ interface Choice<T extends string> {
 }
 
 const COOKING_FOR_OPTIONS: Choice<CookingFor>[] = [
-  { value: 'alone', emoji: '👤', label: 'Sirf apne liye', hint: 'Single portions, kam leftovers' },
-  { value: 'couple', emoji: '👫', label: 'Do log hain', hint: 'Balanced portions for two' },
-  { value: 'family', emoji: '👨‍👩‍👧', label: 'Parivar ke liye', hint: 'Family-size quantity by default' },
-  { value: 'pg', emoji: '🏠', label: 'PG / Hostel', hint: 'Simple recipes, limited setup' },
+  { value: 'alone', emoji: '👤', label: 'Sirf apne liye', hint: 'Ek insaan ki quantity, kam bachega' },
+  { value: 'couple', emoji: '👫', label: 'Do log hain', hint: 'Do logon ke hisaab se quantity' },
+  { value: 'family', emoji: '👨‍👩‍👧', label: 'Parivar ke liye', hint: 'Poore parivar ki quantity' },
+  { value: 'pg', emoji: '🏠', label: 'PG / Hostel', hint: 'Aasaan recipes, kam saaman' },
 ];
 
 const DIET_OPTIONS: Choice<DietType>[] = [
@@ -31,52 +31,52 @@ const DIET_OPTIONS: Choice<DietType>[] = [
   { value: 'eggetarian', emoji: '🍳', label: 'Egg bhi chalta hai', hint: 'Veg ke saath egg recipes' },
   { value: 'non-veg', emoji: '🍗', label: 'Non-veg bhi', hint: 'Veg, egg aur non-veg sab' },
   { value: 'vegan', emoji: '🌱', label: 'Vegan', hint: 'Dairy aur animal products ke bina' },
-  { value: 'jain', emoji: '🙏', label: 'Jain', hint: 'Jain-friendly recommendations' },
+  { value: 'jain', emoji: '🙏', label: 'Jain', hint: 'Jain niyam wali recipes' },
 ];
 
 const REGION_OPTIONS: Choice<string>[] = [
-  { value: 'Punjab-Haryana', emoji: '🌾', label: 'Punjab / Haryana', hint: 'Rich, homestyle north Indian' },
+  { value: 'Punjab-Haryana', emoji: '🌾', label: 'Punjab / Haryana', hint: 'Bharpoor, ghar jaisa Punjabi swad' },
   { value: 'UP-Bihar', emoji: '🏛️', label: 'UP / Bihar', hint: 'Ghar ka familiar swad' },
-  { value: 'Delhi-NCR', emoji: '🌆', label: 'Delhi / NCR', hint: 'Street food aur home classics' },
-  { value: 'Rajasthan-MP', emoji: '🏔️', label: 'Rajasthan / MP', hint: 'Masaledar regional favourites' },
-  { value: 'south-indian', emoji: '🥥', label: 'South Indian', hint: 'Dosa, rice, coconut flavours' },
-  { value: 'bengali', emoji: '🐟', label: 'Bengali', hint: 'Mustard-led regional dishes' },
+  { value: 'Delhi-NCR', emoji: '🌆', label: 'Delhi / NCR', hint: 'Chaat aur ghar ke classics' },
+  { value: 'Rajasthan-MP', emoji: '🏔️', label: 'Rajasthan / MP', hint: 'Masaledar desi pasandida' },
+  { value: 'south-indian', emoji: '🥥', label: 'South Indian', hint: 'Dosa, chawal, nariyal ka swad' },
+  { value: 'bengali', emoji: '🐟', label: 'Bengali', hint: 'Sarson wali Bengali dishes' },
   { value: 'gujarati', emoji: '🥣', label: 'Gujarati', hint: 'Khatti-meethi comfort food' },
-  { value: 'maharashtrian', emoji: '🌶️', label: 'Maharashtrian', hint: 'Bold masala and everyday meals' },
+  { value: 'maharashtrian', emoji: '🌶️', label: 'Maharashtrian', hint: 'Tez masala, roz ka khaana' },
   { value: 'any', emoji: '🗺️', label: 'Sab chalega!', hint: 'Har region se explore karein' },
 ];
 
 type SpiceChoice = 'mild' | 'medium' | 'hot' | 'very-hot';
 const SPICE_OPTIONS: Choice<SpiceChoice>[] = [
-  { value: 'mild', emoji: '🧊', label: 'Bilkul halka', hint: 'Soft flavours, minimum heat' },
-  { value: 'medium', emoji: '🌶️', label: 'Thoda sa', hint: 'Everyday balanced masala' },
-  { value: 'hot', emoji: '🔥', label: 'Achha teekha', hint: 'Noticeable heat and spice' },
-  { value: 'very-hot', emoji: '💀', label: 'Jitna ho sake!', hint: 'Maximum teekha recommendations' },
+  { value: 'mild', emoji: '🧊', label: 'Bilkul halka', hint: 'Halka swad, mirch bahut kam' },
+  { value: 'medium', emoji: '🌶️', label: 'Thoda sa', hint: 'Roz wala santulit masala' },
+  { value: 'hot', emoji: '🔥', label: 'Achha teekha', hint: 'Mirch achhe se mehsoos ho' },
+  { value: 'very-hot', emoji: '💀', label: 'Jitna ho sake!', hint: 'Sabse teekhi recipes pehle' },
 ];
 
 const SKILL_OPTIONS: Choice<CookingSkill>[] = [
-  { value: 'beginner', emoji: '🙂', label: 'Abhi seekh raha/rahi hoon', hint: 'Extra-clear steps and easy recipes' },
-  { value: 'intermediate', emoji: '👨‍🍳', label: 'Theek-thaak aata hai', hint: 'Normal detail, more variety' },
-  { value: 'expert', emoji: '🔥', label: 'Kaafi expert hoon', hint: 'Advanced techniques bhi chalegi' },
+  { value: 'beginner', emoji: '🙂', label: 'Abhi seekh raha/rahi hoon', hint: 'Aasaan recipes, ekdum saaf steps' },
+  { value: 'intermediate', emoji: '👨‍🍳', label: 'Theek-thaak aata hai', hint: 'Normal detail, zyada variety' },
+  { value: 'expert', emoji: '🔥', label: 'Kaafi expert hoon', hint: 'Mushkil techniques bhi chalengi' },
 ];
 
 const TIME_OPTIONS: Choice<TimePreference>[] = [
-  { value: '15min', emoji: '⚡', label: '15 minute mein', hint: 'Fastest practical recipes first' },
-  { value: '30min', emoji: '⏰', label: '30 minute tak', hint: 'Quick but flexible meals' },
+  { value: '15min', emoji: '⚡', label: '15 minute mein', hint: 'Sabse jaldi banne wali pehle' },
+  { value: '30min', emoji: '⏰', label: '30 minute tak', hint: 'Jaldi, par thoda aaram se' },
   { value: 'any', emoji: '🍲', label: 'Time ki dikkat nahi', hint: 'Slow cooking bhi explore karein' },
 ];
 
 const KITCHEN_OPTIONS: Choice<string>[] = [
-  { value: 'gas-stove', emoji: '🔥', label: 'Gas Stove', hint: 'Regular stovetop cooking' },
-  { value: 'induction', emoji: '⚡', label: 'Induction', hint: 'Induction-friendly methods' },
-  { value: 'microwave', emoji: '📡', label: 'Microwave', hint: 'Reheat and quick cooking' },
-  { value: 'air-fryer', emoji: '💨', label: 'Air Fryer', hint: 'Crispy, lower-oil options' },
-  { value: 'pressure-cooker', emoji: '🥘', label: 'Pressure Cooker', hint: 'Dal, chawal and one-pot meals' },
+  { value: 'gas-stove', emoji: '🔥', label: 'Gas Stove', hint: 'Roz ka gas chulha' },
+  { value: 'induction', emoji: '⚡', label: 'Induction', hint: 'Induction par banne wali' },
+  { value: 'microwave', emoji: '📡', label: 'Microwave', hint: 'Garam karna, jaldi pakana' },
+  { value: 'air-fryer', emoji: '💨', label: 'Air Fryer', hint: 'Kurkura, kam tel' },
+  { value: 'pressure-cooker', emoji: '🥘', label: 'Pressure Cooker', hint: 'Dal, chawal, ek bartan wale khaane' },
 ];
 
 const ALL_KITCHEN = KITCHEN_OPTIONS.map((option) => option.value);
 const TOTAL_STEPS = 7;
-const STEP_LABELS = ['Portions', 'Diet', 'Region', 'Teekha', 'Skill', 'Time', 'Rasoi'];
+const STEP_LABELS = ['Kitne log', 'Khaana', 'Ilaaka', 'Teekha', 'Anubhav', 'Samay', 'Rasoi'];
 
 interface ApiResult {
   ok?: boolean;
@@ -218,18 +218,18 @@ export default function OnboardingPage() {
               >
                 {step === 1 && (
                   <QuestionContent
-                    eyebrow="Portion intelligence"
+                    eyebrow="Kitna banana hai"
                     title="Aap kis ke liye pakate hain?"
                     subtitle="Arti ingredients ki quantity aur serving size isi choice se set karegi."
                     footer={
                       <ActionRow
                         onNext={() => setStep(2)}
                         nextDisabled={!cookingFor}
-                        nextLabel="Diet choose karein"
+                        nextLabel="Aage: khaane ki pasand"
                       />
                     }
                   >
-                    <ChoiceGrid>
+                    <ChoiceGrid label="Aap kis ke liye pakate hain?">
                       {COOKING_FOR_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -244,7 +244,7 @@ export default function OnboardingPage() {
 
                 {step === 2 && (
                   <QuestionContent
-                    eyebrow="Food preference"
+                    eyebrow="Khaane ki pasand"
                     title="Khaane mein kya chalega?"
                     subtitle="Recipe search, recommendations aur surprise suggestions sab isi filter ko follow karenge."
                     footer={
@@ -252,11 +252,11 @@ export default function OnboardingPage() {
                         onBack={() => setStep(1)}
                         onNext={() => setStep(3)}
                         nextDisabled={!diet}
-                        nextLabel="Swad ka region"
+                        nextLabel="Aage: ilaake ka swad"
                       />
                     }
                   >
-                    <ChoiceGrid>
+                    <ChoiceGrid label="Khaane mein kya chalega?">
                       {DIET_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -271,7 +271,7 @@ export default function OnboardingPage() {
 
                 {step === 3 && (
                   <QuestionContent
-                    eyebrow="Regional taste"
+                    eyebrow="Ilaake ka swad"
                     title="Kaunse ilaake ka swad pasand hai?"
                     subtitle="Yeh hard restriction nahi hai. Bas familiar regional dishes ko thodi priority milegi."
                     footer={
@@ -283,7 +283,7 @@ export default function OnboardingPage() {
                       />
                     }
                   >
-                    <ChoiceGrid>
+                    <ChoiceGrid label="Kaunse ilaake ka swad pasand hai?">
                       {REGION_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -299,7 +299,7 @@ export default function OnboardingPage() {
 
                 {step === 4 && (
                   <QuestionContent
-                    eyebrow="Masala balance"
+                    eyebrow="Masale ka level"
                     title="Teekha kitna pasand hai?"
                     subtitle="Arti mirch aur masale ka level aapke normal taste ke aas-paas rakhegi."
                     footer={
@@ -307,11 +307,11 @@ export default function OnboardingPage() {
                         onBack={() => setStep(3)}
                         onNext={() => setStep(5)}
                         nextDisabled={!spice}
-                        nextLabel="Cooking level"
+                        nextLabel="Aage: cooking ka level"
                       />
                     }
                   >
-                    <ChoiceGrid>
+                    <ChoiceGrid label="Teekha kitna pasand hai?">
                       {SPICE_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -326,7 +326,7 @@ export default function OnboardingPage() {
 
                 {step === 5 && (
                   <QuestionContent
-                    eyebrow="Instruction depth"
+                    eyebrow="Kitni detail chahiye"
                     title="Khaana banana kitna aata hai?"
                     subtitle="Beginners ko zyada guidance milegi; experienced cooks ko concise steps."
                     footer={
@@ -334,11 +334,11 @@ export default function OnboardingPage() {
                         onBack={() => setStep(4)}
                         onNext={() => setStep(6)}
                         nextDisabled={!skill}
-                        nextLabel="Time preference"
+                        nextLabel="Aage: samay"
                       />
                     }
                   >
-                    <ChoiceGrid singleColumn>
+                    <ChoiceGrid label="Khaana banana kitna aata hai?" singleColumn>
                       {SKILL_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -353,7 +353,7 @@ export default function OnboardingPage() {
 
                 {step === 6 && (
                   <QuestionContent
-                    eyebrow="Everyday pace"
+                    eyebrow="Roz ka samay"
                     title="Kitna time hota hai usually?"
                     subtitle="Busy days ke liye realistic recipes pehle dikhengi, impossible ‘5 minute’ promises nahi."
                     footer={
@@ -361,11 +361,11 @@ export default function OnboardingPage() {
                         onBack={() => setStep(5)}
                         onNext={() => setStep(7)}
                         nextDisabled={!timePref}
-                        nextLabel="Rasoi setup"
+                        nextLabel="Aage: rasoi ka saaman"
                       />
                     }
                   >
-                    <ChoiceGrid singleColumn>
+                    <ChoiceGrid label="Kitna time hota hai usually?" singleColumn>
                       {TIME_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -380,22 +380,22 @@ export default function OnboardingPage() {
 
                 {step === 7 && (
                   <QuestionContent
-                    eyebrow="Final step"
+                    eyebrow="Aakhri kadam"
                     title="Rasoi mein kya kya available hai?"
                     subtitle="Jitne tools hain select karein. Arti unavailable equipment wali recipes ko avoid karegi."
-                    helper={`${kitchen.length} selected`}
+                    helper={`${kitchen.length} chune`}
                     footer={
                       <ActionRow
                         onBack={() => setStep(6)}
                         onNext={() => void finish()}
                         nextDisabled={kitchen.length === 0 || loading}
-                        nextLabel={loading ? 'Profile save ho rahi hai…' : 'Setup complete karein'}
+                        nextLabel={loading ? 'Profile save ho rahi hai…' : 'Setup poora karein'}
                         loading={loading}
                         final
                       />
                     }
                   >
-                    <ChoiceGrid>
+                    <ChoiceGrid label="Rasoi mein kya kya available hai?" multiple>
                       {KITCHEN_OPTIONS.map((option) => (
                         <ChoiceCard
                           key={option.value}
@@ -467,15 +467,15 @@ function OnboardingSidebar({
 
       <div className="relative mt-10">
         <p className="m-0 text-[12px] font-semibold uppercase tracking-[.14em]" style={{ color: 'var(--muted)' }}>
-          Your progress
+          Aapki progress
         </p>
         <div className="mt-3 flex items-end gap-2">
           <strong className="t-display text-[38px] leading-none" style={{ color: 'var(--text)' }}>{progress}%</strong>
-          <span className="pb-1 text-xs" style={{ color: 'var(--muted)' }}>setup complete</span>
+          <span className="pb-1 text-xs" style={{ color: 'var(--muted)' }}>setup ho gaya</span>
         </div>
       </div>
 
-      <ol className="relative mt-8 space-y-1.5" aria-label="Onboarding progress">
+      <ol className="relative mt-8 space-y-1.5" aria-label="Setup ke kadam">
         {STEP_LABELS.map((label, index) => {
           const itemStep = index + 1;
           const active = step === itemStep;
@@ -488,7 +488,7 @@ function OnboardingSidebar({
               aria-current={active ? 'step' : undefined}
             >
               <span
-                className="grid h-7 w-7 place-items-center rounded-full text-[11px] font-bold"
+                className="grid h-7 w-7 place-items-center rounded-full text-[12px] font-bold"
                 style={{
                   color: active || complete ? '#fff' : 'var(--muted)',
                   background: complete ? 'var(--green)' : active ? 'var(--hero)' : 'rgba(128,98,68,.11)',
@@ -505,14 +505,14 @@ function OnboardingSidebar({
       </ol>
 
       <div className="relative mt-auto rounded-2xl border bg-white/70 p-4" style={{ borderColor: 'var(--border)' }}>
-        <p className="m-0 text-[11px] font-semibold uppercase tracking-[.12em]" style={{ color: 'var(--hero-dk)' }}>
+        <p className="m-0 text-[12px] font-semibold uppercase tracking-[.12em]" style={{ color: 'var(--hero-dk)' }}>
           Aapki choices
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {selectedSummary.filter(Boolean).length > 0 ? (
             selectedSummary.map((item, index) =>
               item ? (
-                <span key={`${item}-${index}`} className="rounded-full px-2.5 py-1 text-[11px] font-medium" style={{ background: 'var(--hero-lt)', color: 'var(--hero-dk)' }}>
+                <span key={`${item}-${index}`} className="rounded-full px-2.5 py-1 text-[12px] font-medium" style={{ background: 'var(--hero-lt)', color: 'var(--hero-dk)' }}>
                   {item}
                 </span>
               ) : null,
@@ -523,7 +523,7 @@ function OnboardingSidebar({
         </div>
       </div>
 
-      <p className="relative mt-4 text-[11px] leading-5" style={{ color: 'var(--muted)' }}>
+      <p className="relative mt-4 text-[13px] leading-5" style={{ color: 'var(--muted)' }}>
         Aap baad mein Profile se har preference change kar sakte hain.
       </p>
     </aside>
@@ -536,7 +536,7 @@ function MobileHeader({ step, progress }: { step: number; progress: number }) {
       <div className="flex items-center gap-2.5">
         <span className="grid h-9 w-9 place-items-center rounded-xl text-lg" style={{ background: 'var(--hero-lt)' }}>🍲</span>
         <div>
-          <div className="t-overline" style={{ color: 'var(--hero-dk)', fontSize: 9 }}>Chef Arti</div>
+          <div className="t-overline" style={{ color: 'var(--hero-dk)' }}>Chef Arti</div>
           <p className="m-0 text-xs font-semibold" style={{ color: 'var(--text)' }}>Rasoi setup</p>
         </div>
       </div>
@@ -561,7 +561,7 @@ function WelcomeCard({ onStart }: { onStart: () => void }) {
         <Steam size={42} color="var(--terracotta)" />
         <span className="absolute bottom-3 text-3xl" aria-hidden>🍲</span>
       </div>
-      <div className="relative mt-6 t-overline" style={{ color: 'var(--hero-dk)' }}>Namaste, welcome in</div>
+      <div className="relative mt-6 t-overline" style={{ color: 'var(--hero-dk)' }}>Namaste, swagat hai</div>
       <h1 className="relative t-display mx-auto mt-2 max-w-[510px] text-[32px] leading-[1.12] sm:text-[42px]" style={{ color: 'var(--text)' }}>
         Chef Arti ko apni rasoi samjha dein
       </h1>
@@ -572,7 +572,7 @@ function WelcomeCard({ onStart }: { onStart: () => void }) {
       <div className="relative mx-auto mt-7 grid max-w-[520px] gap-2.5 text-left sm:grid-cols-3">
         {[
           ['⚖️', 'Sahi quantity'],
-          ['⏱️', 'Realistic time'],
+          ['⏱️', 'Sahi samay'],
           ['🍛', 'Aapka swad'],
         ].map(([emoji, label]) => (
           <div key={label} className="flex items-center gap-2 rounded-xl border bg-white/80 px-3 py-2.5 text-xs font-medium" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
@@ -584,7 +584,7 @@ function WelcomeCard({ onStart }: { onStart: () => void }) {
       <button type="button" onClick={onStart} className="r-cta tap-spring relative mx-auto mt-8 max-w-[360px]">
         Apni rasoi setup karein <Icon name="chevR" size={19} color="#fff" />
       </button>
-      <p className="relative mt-3 text-[11px]" style={{ color: 'var(--muted)' }}>Lagbhag 60 seconds</p>
+      <p className="relative mt-3 text-[13px]" style={{ color: 'var(--muted)' }}>Lagbhag ek minute</p>
     </section>
   );
 }
@@ -610,8 +610,8 @@ function QuestionCard({
       <div className="border-b px-5 py-4 sm:px-8" style={{ borderColor: 'var(--border)', background: 'rgba(255,248,240,.72)' }}>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-[.13em]" style={{ color: 'var(--muted)' }}>Personal setup</span>
-            <p className="m-0 mt-0.5 text-sm font-semibold" style={{ color: 'var(--text)' }}>Step {step} of {TOTAL_STEPS}</p>
+            <span className="text-[12px] font-semibold uppercase tracking-[.13em]" style={{ color: 'var(--muted)' }}>Aapki rasoi setup</span>
+            <p className="m-0 mt-0.5 text-sm font-semibold" style={{ color: 'var(--text)' }}>Kadam {step} / {TOTAL_STEPS}</p>
           </div>
           <strong className="text-sm" style={{ color: 'var(--hero-dk)' }}>{progress}%</strong>
         </div>
@@ -630,10 +630,12 @@ function QuestionCard({
             <div className="min-w-0 flex-1">
               <p className="m-0 text-[13px] font-semibold leading-5">{error.message}</p>
               {error.requestId && (
-                <p className="m-0 mt-1 break-all text-[10px] opacity-75">Reference: {error.requestId}</p>
+                <p className="m-0 mt-1 break-all text-[12px] opacity-75">Reference: {error.requestId}</p>
               )}
             </div>
-            <button type="button" onClick={onDismissError} className="min-h-8 min-w-8 rounded-full text-sm" aria-label="Error hatao">×</button>
+            <button type="button" onClick={onDismissError} className="-my-2 -mr-2 grid h-12 w-12 shrink-0 place-items-center rounded-full" aria-label="Error hataayein">
+              <Icon name="close" size={18} sw={2.2} />
+            </button>
           </div>
         </div>
       )}
@@ -668,7 +670,7 @@ function QuestionContent({
             <p className="mt-3 max-w-[590px] text-[13.5px] leading-6 sm:text-[14px]" style={{ color: 'var(--muted)' }}>{subtitle}</p>
           </div>
           {helper && (
-            <span className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold" style={{ background: 'var(--green-lt)', color: 'var(--green)' }}>
+            <span className="shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold" style={{ background: 'var(--green-lt)', color: 'var(--green)' }}>
               {helper}
             </span>
           )}
@@ -684,9 +686,25 @@ function QuestionContent({
   );
 }
 
-function ChoiceGrid({ children, singleColumn = false }: { children: ReactNode; singleColumn?: boolean }) {
+function ChoiceGrid({
+  children,
+  label,
+  multiple = false,
+  singleColumn = false,
+}: {
+  children: ReactNode;
+  /** Accessible name for the group — the question being asked. */
+  label: string;
+  /** Checkbox group (several answers) instead of a radio group (one answer). */
+  multiple?: boolean;
+  singleColumn?: boolean;
+}) {
   return (
-    <div className={`grid gap-3 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'}`}>
+    <div
+      role={multiple ? 'group' : 'radiogroup'}
+      aria-label={label}
+      className={`grid gap-3 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'}`}
+    >
       {children}
     </div>
   );
@@ -709,7 +727,6 @@ function ChoiceCard<T extends string>({
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={selected}
       role={multiple ? 'checkbox' : 'radio'}
       aria-checked={selected}
       className="tap-spring group relative flex w-full items-center gap-3.5 overflow-hidden rounded-2xl border-2 text-left transition-all"
@@ -717,7 +734,7 @@ function ChoiceCard<T extends string>({
         minHeight: compact ? 78 : 86,
         padding: compact ? '13px 14px' : '15px 16px',
         borderColor: selected ? 'var(--hero)' : 'var(--border)',
-        background: selected ? 'linear-gradient(135deg, var(--hero-lt), #fff8f2)' : '#fff',
+        background: selected ? 'linear-gradient(135deg, var(--hero-lt), var(--cream))' : 'var(--card)',
         boxShadow: selected ? '0 12px 28px rgba(191,78,6,.13)' : '0 4px 14px rgba(82,44,20,.035)',
       }}
     >
@@ -730,7 +747,7 @@ function ChoiceCard<T extends string>({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-semibold leading-5" style={{ color: 'var(--text)' }}>{option.label}</span>
-        <span className="mt-1 block text-[11px] leading-4" style={{ color: 'var(--muted)' }}>{option.hint}</span>
+        <span className="mt-1 block text-[13px] leading-[1.35]" style={{ color: 'var(--muted)' }}>{option.hint}</span>
       </span>
       <span
         className="grid h-6 w-6 shrink-0 place-items-center rounded-full border transition-all"

@@ -20,12 +20,12 @@ export default function YouTubeEmbed({
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <span
           className="font-semibold"
-          style={{ fontSize: '13px', color: '#2C1810' }}
+          style={{ fontSize: '13px', color: 'var(--text)' }}
         >
           📺 Video Dekho
         </span>
         {channelName && (
-          <span style={{ fontSize: '10px', color: '#806244' }}>
+          <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
             Credit: {channelName}
           </span>
         )}

@@ -48,6 +48,10 @@ const PATHS: Record<string, ReactNode> = {
   mic: <g><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></g>,
   map: <g><path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2-6-2Z" /><path d="M9 5v12M15 7v12" /></g>,
   bell: <g><path d="M18 16H6c1.2-1.2 1.5-3 1.5-5.5C7.5 7 9.5 5 12 5s4.5 2 4.5 5.5c0 2.5.3 4.3 1.5 5.5Z" /><path d="M10 19a2 2 0 0 0 4 0" /></g>,
+  stop: <g><rect x="6.5" y="6.5" width="11" height="11" rx="2" /></g>,
+  logout: <g><path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14" /><path d="M10.5 12h10M17 8.5l3.5 3.5-3.5 3.5" /></g>,
+  alert: <g><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5" /><path d="M12 16.4h.01" strokeWidth="2.6" /></g>,
+  chevD: <g><path d="m6 9.5 6 6 6-6" /></g>,
   apple: <g><path d="M16 6.5c-1 .3-2.3.1-3.2-.7-.8-.7-1.3-1.9-1.1-3 1.1-.1 2.3.4 3 1.2.7.8 1.2 1.6 1.3 2.5ZM17.5 20c-1 1-2.4.8-3.4.3-.7-.3-1.5-.3-2.2 0-1 .5-2.4.7-3.4-.3-2.4-2.4-3.3-7.2-1-9.8 1-1.2 2.6-1.5 4-1 .7.3 1.5.3 2.2 0 1.4-.5 3-.2 4 1-2.7 2-2.3 5.8.7 7-.2 1-.5 2-.9 2.8Z" /></g>,
 };
 
@@ -58,12 +62,15 @@ export default function Icon({
   size = 24,
   color = 'currentColor',
   sw = 1.8,
+  fill = 'none',
   style,
 }: {
   name: IconName;
   size?: number;
   color?: string;
   sw?: number;
+  /** Fill for closed shapes (e.g. the active tab in BottomNav). */
+  fill?: string;
   style?: CSSProperties;
 }) {
   return (
@@ -71,7 +78,7 @@ export default function Icon({
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={fill}
       stroke={color}
       strokeWidth={sw}
       strokeLinecap="round"

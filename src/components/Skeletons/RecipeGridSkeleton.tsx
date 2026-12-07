@@ -5,18 +5,18 @@ interface RecipeGridSkeletonProps {
 }
 
 /**
- * 2-col shimmer grid matching RecipeCardCompact (3:2 image + two text lines).
- * Used as the search results placeholder so loads feel content-shaped, not blank.
+ * 2-col shimmer grid shaped exactly like editorial <GridCard>: a 150px,
+ * 18px-radius photo tile with the title and meta lines over its bottom edge.
+ * Same grid as `.card-grid`, so results replace it without a layout jump.
  */
 export default function RecipeGridSkeleton({ count = 6, className = '' }: RecipeGridSkeletonProps) {
   return (
-    <div className={`grid grid-cols-2 gap-3.5 ${className}`}>
+    <div className={`card-grid ${className}`} aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="overflow-hidden rounded-xl" style={{ background: '#FFF0E6' }}>
-          <div className="skel-shine" style={{ width: '100%', aspectRatio: '3/2', borderRadius: 0 }} />
-          <div className="p-2.5">
-            <div className="skel-shine mb-2" style={{ width: '80%', height: 13 }} />
-            <div className="skel-shine" style={{ width: '50%', height: 11 }} />
+        <div key={i} className="skel-shine" style={{ position: 'relative', height: 150, borderRadius: 18 }}>
+          <div style={{ position: 'absolute', left: 12, right: 12, bottom: 10 }}>
+            <div style={{ width: '78%', height: 14, borderRadius: 6, background: 'color-mix(in srgb, var(--card) 70%, transparent)' }} />
+            <div style={{ width: '42%', height: 10, marginTop: 7, borderRadius: 5, background: 'color-mix(in srgb, var(--card) 55%, transparent)' }} />
           </div>
         </div>
       ))}

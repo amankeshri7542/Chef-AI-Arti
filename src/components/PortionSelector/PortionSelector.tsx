@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import AnimatedNumber from '@/components/AnimatedNumber/AnimatedNumber';
+import Sheet from '@/components/Sheet/Sheet';
+import Icon from '@/components/editorial/Icon';
 import { haptic } from '@/lib/haptics';
 import type { SubscriptionStatus } from '@/types/index';
 
@@ -18,6 +20,8 @@ const FREE_MAX = 6;
 const PAID_MAX = 15;
 const MIN = 1;
 const COLS = 5;
+const SEAT = 48; // min tap target
+const GAP = 10;
 
 export default function PortionSelector({
   currentSize,
@@ -28,19 +32,21 @@ export default function PortionSelector({
   const [isOpen, setIsOpen] = useState(false);
   const isPaid = subscriptionStatus === 'paid';
 
+  function openUpgrade() {
+    // Close this sheet first so the premium sheet isn't stacked on top of it.
+    setIsOpen(false);
+    onUpgradeClick?.();
+  }
+
   function handleSeatTap(n: number) {
     if (n < MIN) return;
     if (!isPaid && n > FREE_MAX) {
       haptic('warning');
-      onUpgradeClick?.();
+      openUpgrade();
       return;
     }
     haptic('tap');
     onChange(n);
-  }
-
-  function handleConfirm() {
-    setIsOpen(false);
   }
 
   const seats = Array.from({ length: PAID_MAX }, (_, i) => i + 1);
@@ -51,111 +57,75 @@ export default function PortionSelector({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="flex min-h-[48px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold transition-colors active:scale-95"
-        style={{
-          height: 44,
-          background: '#FFFFFF',
-          border: '1.5px solid #E8640C',
-          color: '#E8640C',
-        }}
+        aria-haspopup="dialog"
+        className="tap-spring flex min-h-12 items-center gap-2 rounded-full px-4 text-[14px] font-semibold"
+        style={{ background: 'var(--card)', border: '1.5px solid var(--hero)', color: 'var(--hero-dk)' }}
       >
-        <span className="text-[16px]">👨‍👩‍👧</span>
+        <Icon name="users" size={18} color="var(--hero-dk)" />
         <span><AnimatedNumber value={currentSize} /> log ke liye</span>
-        <span className="text-[10px] ml-1">▼</span>
+        <Icon name="chevD" size={16} color="var(--hero-dk)" sw={2.2} />
       </button>
 
-      {/* Bottom sheet overlay */}
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          {/* Backdrop — taps here close the sheet (the old container-level
-              check never matched because this child captured the click) */}
-          <div className="absolute inset-0 bg-black/40" onClick={() => setIsOpen(false)} />
+      <Sheet open={isOpen} onClose={() => setIsOpen(false)} title="Kitne logon ke liye pakana hai?">
+        {/* Seat grid — 5 cols × 3 rows */}
+        <div
+          role="group"
+          aria-label="Log chunein"
+          className="mx-auto mb-4 grid justify-center"
+          style={{
+            gridTemplateColumns: `repeat(${COLS}, ${SEAT}px)`,
+            gap: GAP,
+            maxWidth: COLS * SEAT + (COLS - 1) * GAP,
+          }}
+        >
+          {seats.map((n) => {
+            const isSelected = n <= currentSize;
+            const isLocked = !isPaid && n > FREE_MAX;
 
-          {/* Panel */}
-          <div className="animate-sheet-spring relative w-full max-w-md rounded-t-2xl bg-white px-5 pb-6 pt-5">
-            {/* Handle */}
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#E8DDD0]" />
-
-            <h3 className="text-[14px] font-bold text-[#1A1A1A] mb-4">
-              Kitne logon ke liye pakana hai?
-            </h3>
-
-            {/* Seat grid — 5 cols × 3 rows */}
-            <div
-              className="grid justify-center mx-auto mb-4"
-              style={{
-                gridTemplateColumns: `repeat(${COLS}, 44px)`,
-                gap: 12,
-                maxWidth: COLS * 44 + (COLS - 1) * 12,
-              }}
-            >
-              {seats.map((n) => {
-                const isSelected = n <= currentSize;
-                const isLocked = !isPaid && n > FREE_MAX;
-
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => handleSeatTap(n)}
-                    className="flex items-center justify-center rounded-full transition-all active:scale-90"
-                    style={{
-                      width: 44,
-                      height: 44,
-                      background: isLocked
-                        ? '#E8DDD0'
-                        : isSelected
-                          ? '#E8640C'
-                          : '#FFFFFF',
-                      border: isLocked
-                        ? 'none'
-                        : isSelected
-                          ? '2px solid #E8640C'
-                          : '2px solid #E8640C',
-                      color: isLocked
-                        ? '#806244'
-                        : isSelected
-                          ? '#FFFFFF'
-                          : '#E8640C',
-                      fontSize: isLocked ? 14 : 15,
-                      fontWeight: 700,
-                    }}
-                    aria-label={isLocked ? `${n} — Premium mein milega` : `${n} log`}
-                  >
-                    {isLocked ? '🔒' : n}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Live label */}
-            <p className="text-center text-[13px] text-[#806244] mb-4">
-              <AnimatedNumber value={currentSize} className="font-semibold text-[#E8640C]" /> logon ke liye ingredients calculate ho rahe hain
-            </p>
-
-            {/* Confirm button */}
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-bold text-white active:opacity-90"
-              style={{ background: '#E8640C' }}
-            >
-              ✓ Theek hai
-            </button>
-
-            {!isPaid && (
+            return (
               <button
+                key={n}
                 type="button"
-                onClick={onUpgradeClick}
-                className="mt-2 min-h-[44px] w-full text-center text-[13px] font-medium text-[#BF4E06]"
-                style={{ minHeight: 40 }}
+                onClick={() => handleSeatTap(n)}
+                aria-pressed={isLocked ? undefined : n === currentSize}
+                aria-label={isLocked ? `${n} log — Premium mein milega` : `${n} log`}
+                className="flex items-center justify-center rounded-full transition-transform active:scale-90"
+                style={{
+                  width: SEAT,
+                  height: SEAT,
+                  background: isLocked ? 'var(--hero-lt)' : isSelected ? 'var(--hero)' : 'var(--card)',
+                  border: isLocked ? '1px dashed var(--border)' : '2px solid var(--hero)',
+                  color: isLocked ? 'var(--muted)' : isSelected ? '#fff' : 'var(--hero-dk)',
+                  fontSize: 15,
+                  fontWeight: 700,
+                }}
               >
-                15 logon tak ke liye Premium lo! ₹150/mahine →
+                {isLocked ? <Icon name="lock" size={17} color="var(--muted)" /> : n}
               </button>
-            )}
-          </div>
+            );
+          })}
         </div>
-      )}
+
+        {/* Live label */}
+        <p className="mb-4 text-center text-[13px]" style={{ color: 'var(--muted)' }} aria-live="polite">
+          <AnimatedNumber value={currentSize} className="font-semibold" /> logon ke hisaab se samagri ban rahi hai
+        </p>
+
+        <button type="button" onClick={() => setIsOpen(false)} className="r-cta tap-spring">
+          <Icon name="check" size={18} color="#fff" sw={2.4} /> Theek hai
+        </button>
+
+        {!isPaid && (
+          <button
+            type="button"
+            onClick={openUpgrade}
+            className="mt-2 min-h-12 w-full text-center text-[13.5px] font-medium"
+            style={{ color: 'var(--hero-dk)' }}
+          >
+            15 logon tak ke liye Premium lein — ₹150/mahina
+          </button>
+        )}
+      </Sheet>
     </>
   );
 }

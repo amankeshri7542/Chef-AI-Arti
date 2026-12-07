@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { SignOutButton } from '@clerk/nextjs';
 import { clearAppCaches } from '@/lib/clear-caches';
 import UpgradeModal from '@/components/UpgradeModal/UpgradeModal';
+import Sheet from '@/components/Sheet/Sheet';
+import { toast } from '@/lib/toast';
 import PWAInstallButton from '@/components/PWAInstallButton/PWAInstallButton';
 import PushNotificationButton from '@/components/PushNotificationButton/PushNotificationButton';
 import BackButton from '@/components/BackButton/BackButton';
@@ -108,6 +110,15 @@ function labelOf(options: { value: string; label: string }[], value: string | nu
   return options.find((o) => o.value === value)?.label ?? '— Set nahi hai';
 }
 
+// en-IN gives transliterated month names ("7 January 2027") — hi-IN printed a
+// Devanagari month. Fixed time zone so server and client render the same date.
+const DATE_FMT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Asia/Kolkata',
+});
+
 const PREF_ICON: Record<PrefKey, IconName> = {
   diet_type: 'leaf',
   preferred_region: 'map',
@@ -158,44 +169,46 @@ export default function ProfileClient({
 
   const displayName = name ?? 'Aap';
 
-  const endsAtFormatted = subscriptionEndsAt
-    ? new Date(subscriptionEndsAt).toLocaleDateString('hi-IN', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-    : null;
+  const endsAtFormatted = subscriptionEndsAt ? DATE_FMT.format(new Date(subscriptionEndsAt)) : null;
 
+  // Optimistic: show the new value at once, roll back with a toast if the
+  // server didn't save it (a non-2xx response counts as a failure too).
   async function toggleUnit(newUnit: UnitPreference) {
     if (newUnit === unit || unitLoading) return;
+    const previous = unit;
+    setUnit(newUnit);
     setUnitLoading(true);
     try {
-      await fetch('/api/users/preferences', {
+      const res = await fetch('/api/users/preferences', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ preferred_unit: newUnit }),
       });
-      setUnit(newUnit);
+      if (!res.ok) throw new Error('save failed');
     } catch {
-      // Silent fail — unit stays the same
+      setUnit(previous);
+      toast.error('Naap-tol save nahi hua. Thodi der mein dobara try karein.');
     } finally {
       setUnitLoading(false);
     }
   }
 
   async function changePeople(delta: number) {
-    const next = Math.min(15, Math.max(1, people + delta));
-    if (next === people || peopleSaving) return;
+    const previous = people;
+    const next = Math.min(15, Math.max(1, previous + delta));
+    if (next === previous || peopleSaving) return;
     setPeople(next);
     setPeopleSaving(true);
     try {
-      await fetch('/api/users/preferences', {
+      const res = await fetch('/api/users/preferences', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ family_size: next }),
       });
+      if (!res.ok) throw new Error('save failed');
     } catch {
-      setPeople(people); // revert on failure
+      setPeople(previous);
+      toast.error('Parivar ki ginti save nahi hui. Dobara try karein.');
     } finally {
       setPeopleSaving(false);
     }
@@ -245,8 +258,8 @@ export default function ProfileClient({
       : kitchen.length === KITCHEN_OPTIONS.length
         ? '✅ Sab kuch hai'
         : KITCHEN_OPTIONS.filter((o) => kitchen.includes(o.value))
-          .map((o) => o.label.split(' ')[0])
-          .join(' ');
+          .map((o) => o.label.split(' ').slice(1).join(' '))
+          .join(', ');
 
   const prefRows: { key: PrefKey; title: string; value: string }[] = [
     { key: 'diet_type', title: 'Khaana', value: labelOf(DIET_OPTIONS, diet) },
@@ -287,7 +300,7 @@ export default function ProfileClient({
   return (
     <div style={{ background: 'var(--cream)', minHeight: '100%' }}>
       {/* Editorial header */}
-      <header className="sticky top-0 z-10" style={{ background: 'var(--cream)', padding: '12px 18px', borderBottom: '1px solid var(--border)' }}>
+      <header className="screen-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <BackButton fallback="/home" className="bg-[var(--hero-lt)] text-[var(--hero-dk)]" />
           <div>
@@ -304,7 +317,7 @@ export default function ProfileClient({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="t-display" style={{ fontSize: 20, color: 'var(--text)' }}>{displayName}</div>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 4, padding: '3px 10px', borderRadius: 99, background: isPaid ? 'var(--green-lt)' : 'var(--hero-lt)', fontSize: 12, fontWeight: 600, color: isPaid ? 'var(--green)' : 'var(--hero-dk)' }}>
-              {isPaid ? <><Icon name="sparkle" size={13} color="var(--green)" /> Premium Member</> : <><Icon name="leaf" size={13} color="var(--hero-dk)" /> Free Member</>}
+              {isPaid ? <><Icon name="sparkle" size={13} color="var(--green)" /> Premium sadasya</> : <><Icon name="leaf" size={13} color="var(--hero-dk)" /> Free plan</>}
             </span>
           </div>
         </div>
@@ -316,7 +329,7 @@ export default function ProfileClient({
               <Icon name="sparkle" size={20} color="var(--green)" />
               <span className="t-display" style={{ fontSize: 19, color: 'var(--green)' }}>Premium chal raha hai</span>
             </div>
-            {endsAtFormatted && <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--green)' }}>Active till {endsAtFormatted}</p>}
+            {endsAtFormatted && <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--green)' }}>{endsAtFormatted} tak chalega</p>}
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text)' }}>Unlimited chat, fridge scan, aur WhatsApp share — sab enjoy karein! 🎉</p>
           </div>
         ) : (
@@ -330,7 +343,7 @@ export default function ProfileClient({
               <Icon name="sparkle" size={20} color="#fff" />
               <span className="t-display" style={{ fontSize: 20, color: '#fff' }}>Premium lein</span>
             </div>
-            <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'rgba(255,255,255,0.92)' }}>Unlimited Arti, fridge scan aur share — sirf ₹150/mahina, chai ke ek cup se kam ☕</p>
+            <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'rgba(255,255,255,0.92)' }}>Unlimited Arti, fridge scan aur share — sirf ₹150/mahina, yaani din ka ₹5 ☕</p>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 99, background: '#fff', color: 'var(--hero-dk)', fontWeight: 700, fontSize: 14 }}>
               Premium banein <Icon name="chevR" size={16} color="var(--hero-dk)" />
             </span>
@@ -340,8 +353,8 @@ export default function ProfileClient({
         {/* Saved recipes */}
         {savedRecipes.length > 0 && (
           <section>
-            <SectionHead over="Dil se save kiye" title="Saved Recipes" />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 14 }}>
+            <SectionHead over="Dil se save kiye" title="Aapki pasandida recipes" />
+            <div className="card-grid" style={{ marginTop: 14 }}>
               {savedRecipes.map((recipe, i) => (
                 <GridCard key={recipe.id} recipe={recipe} idx={i % 6} saved onOpen={(id) => router.push('/recipe/' + id)} />
               ))}
@@ -423,9 +436,9 @@ export default function ProfileClient({
             <span style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--hero-lt)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="wheat" size={18} color="var(--hero-dk)" /></span>
             <span style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--text)' }}>Naap-tol</span>
           </span>
-          <div style={{ display: 'flex', background: 'var(--hero-lt)', borderRadius: 99, padding: 3 }}>
+          <div role="group" aria-label="Naap-tol" style={{ display: 'flex', background: 'var(--hero-lt)', borderRadius: 99, padding: 3 }}>
             {(['desi', 'metric'] as const).map((u) => (
-              <button key={u} type="button" disabled={unitLoading} onClick={() => toggleUnit(u)} className="tap-spring" style={{ minHeight: 42, padding: '0 18px', borderRadius: 99, fontSize: 13.5, fontWeight: 600, color: unit === u ? '#fff' : 'var(--muted)', background: unit === u ? 'var(--hero)' : 'transparent', transition: 'all 0.2s', textTransform: 'capitalize' }}>{u === 'desi' ? 'Desi' : 'Metric'}</button>
+              <button key={u} type="button" disabled={unitLoading} onClick={() => toggleUnit(u)} className="tap-spring" aria-pressed={unit === u} style={{ minHeight: 48, padding: '0 18px', borderRadius: 99, fontSize: 13.5, fontWeight: 600, color: unit === u ? '#fff' : 'var(--muted)', background: unit === u ? 'var(--hero)' : 'transparent', transition: 'all 0.2s', textTransform: 'capitalize' }}>{u === 'desi' ? 'Desi' : 'Metric'}</button>
             ))}
           </div>
         </div>
@@ -445,8 +458,8 @@ export default function ProfileClient({
               out — clear SW caches first so the next user on this phone
               never gets this user's cached pages/API responses. */}
           <SignOutButton redirectUrl="/sign-in">
-            <button type="button" onClick={() => clearAppCaches()} className="flex h-12 w-full items-center justify-center gap-2 text-[14px] font-medium" style={{ color: '#C0392B' }}>
-              🚪 Sign out karein
+            <button type="button" onClick={() => clearAppCaches()} className="flex h-12 w-full items-center justify-center gap-2 text-[14px] font-medium" style={{ color: 'var(--danger)' }}>
+              <Icon name="logout" size={18} color="var(--danger)" /> Sign out karein
             </button>
           </SignOutButton>
         </div>
@@ -455,80 +468,61 @@ export default function ProfileClient({
       <UpgradeModal isOpen={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
 
       {/* Preference bottom-sheet */}
-      {openSheet && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          {/* Backdrop */}
-          <button
-            type="button"
-            aria-label="Band karein"
-            onClick={() => !prefSaving && setOpenSheet(null)}
-            className="absolute inset-0 bg-black/40"
-          />
-          {/* Sheet */}
-          <div
-            className="slide-up relative w-full max-w-md rounded-t-3xl bg-white px-5 pb-8 pt-3"
-            style={{ maxHeight: '80vh', overflowY: 'auto' }}
-          >
-            <div className="mx-auto mb-4 h-1.5 w-12 rounded-full" style={{ background: 'var(--border)' }} />
-            <div className="t-overline" style={{ color: 'var(--hero-dk)' }}>Badal lein</div>
-            <p className="t-display mb-4" style={{ fontSize: 21, color: 'var(--text)', marginTop: 4 }}>
-              {SHEET_TITLES[openSheet]}
-            </p>
+      <Sheet
+        open={openSheet !== null}
+        onClose={() => setOpenSheet(null)}
+        dismissible={!prefSaving}
+        overline="Badal lein"
+        title={openSheet ? SHEET_TITLES[openSheet] : undefined}
+      >
+        {prefError && (
+          <p role="alert" className="status-banner status-banner--error mb-3" style={{ fontSize: 13 }}>
+            <Icon name="alert" size={18} color="var(--danger-dk)" /> {prefError}
+          </p>
+        )}
 
-            {prefError && (
-              <p
-                className="mb-3 rounded-lg px-4 py-3"
-                style={{ fontSize: 13, background: '#FFF0E6', border: '1px solid #F5A55B', color: '#BF4E06' }}
-              >
-                ⚠️ {prefError}
-              </p>
-            )}
-
-            {openSheet === 'kitchen_setup' ? (
-              <>
-                <div className="flex flex-col gap-2.5">
-                  {KITCHEN_OPTIONS.map((opt) => {
-                    const selected = kitchenDraft.includes(opt.value);
-                    return (
-                      <SheetOption
-                        key={opt.value}
-                        selected={selected}
-                        onClick={() => toggleKitchenDraft(opt.value)}
-                        label={opt.label}
-                      />
-                    );
-                  })}
-                  <SheetOption
-                    selected={kitchenDraft.length === KITCHEN_OPTIONS.length}
-                    onClick={() => setKitchenDraft(KITCHEN_OPTIONS.map((o) => o.value))}
-                    label="✅ Sab kuch hai!"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={kitchenDraft.length === 0 || prefSaving}
-                  onClick={() => savePref('kitchen_setup', kitchenDraft)}
-                  className="r-cta tap-spring mt-4 disabled:opacity-40"
-                >
-                  {prefSaving ? 'Thoda ruko…' : 'Save karein ✓'}
-                </button>
-              </>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {sheetOptions.map((opt) => (
-                  <SheetOption
-                    key={opt.value}
-                    selected={currentValue === opt.value}
-                    onClick={() => savePref(openSheet, opt.value)}
-                    label={opt.label}
-                    disabled={prefSaving}
-                  />
-                ))}
-              </div>
-            )}
+        {openSheet === 'kitchen_setup' ? (
+          <>
+            <div role="group" aria-label="Rasoi ka saaman" className="flex flex-col gap-2.5">
+              {KITCHEN_OPTIONS.map((opt) => (
+                <SheetOption
+                  key={opt.value}
+                  selected={kitchenDraft.includes(opt.value)}
+                  onClick={() => toggleKitchenDraft(opt.value)}
+                  label={opt.label}
+                  multiple
+                />
+              ))}
+              <SheetOption
+                selected={kitchenDraft.length === KITCHEN_OPTIONS.length}
+                onClick={() => setKitchenDraft(KITCHEN_OPTIONS.map((o) => o.value))}
+                label="✅ Sab kuch hai!"
+                multiple
+              />
+            </div>
+            <button
+              type="button"
+              disabled={kitchenDraft.length === 0 || prefSaving}
+              onClick={() => savePref('kitchen_setup', kitchenDraft)}
+              className="r-cta tap-spring mt-4"
+            >
+              {prefSaving ? 'Save ho raha hai…' : <><Icon name="check" size={18} color="#fff" sw={2.4} /> Save karein</>}
+            </button>
+          </>
+        ) : openSheet ? (
+          <div role="radiogroup" aria-label={SHEET_TITLES[openSheet]} className="flex flex-col gap-2.5">
+            {sheetOptions.map((opt) => (
+              <SheetOption
+                key={opt.value}
+                selected={currentValue === opt.value}
+                onClick={() => savePref(openSheet, opt.value)}
+                label={opt.label}
+                disabled={prefSaving}
+              />
+            ))}
           </div>
-        </div>
-      )}
+        ) : null}
+      </Sheet>
     </div>
   );
 }
@@ -538,15 +532,20 @@ function SheetOption({
   onClick,
   label,
   disabled,
+  multiple = false,
 }: {
   selected: boolean;
   onClick: () => void;
   label: string;
   disabled?: boolean;
+  /** Checkbox semantics (kitchen) instead of radio (single choice). */
+  multiple?: boolean;
 }) {
   return (
     <button
       type="button"
+      role={multiple ? 'checkbox' : 'radio'}
+      aria-checked={selected}
       disabled={disabled}
       onClick={onClick}
       className="tap-spring flex min-h-[56px] items-center justify-between rounded-2xl px-4 text-left text-[15px] disabled:opacity-50"

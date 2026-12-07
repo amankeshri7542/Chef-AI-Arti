@@ -18,6 +18,10 @@ export interface CookingStreak {
   totalCooks: number;
   /** ISO timestamp of the most recent cook, or null. */
   lastCookedAt: string | null;
+  /** Weekday indices cooked this IST week, 0 = Monday … 6 = Sunday (sorted). */
+  weekCookedDays: number[];
+  /** Today's weekday index in IST, 0 = Monday … 6 = Sunday. */
+  todayIndex: number;
 }
 
 const LOOKBACK_DAYS = 60;
@@ -26,7 +30,7 @@ const LOOKBACK_DAYS = 60;
 export function computeStreak(
   cookedAts: string[],
   now: Date = new Date(),
-): Pick<CookingStreak, 'thisWeekDays' | 'currentStreakDays'> {
+): Pick<CookingStreak, 'thisWeekDays' | 'currentStreakDays' | 'weekCookedDays' | 'todayIndex'> {
   const days = new Set<string>();
   for (const ts of cookedAts) {
     const t = new Date(ts);
@@ -35,8 +39,16 @@ export function computeStreak(
 
   const today = istDateString(now);
   const monday = mondayOf(today);
-  let thisWeekDays = 0;
-  for (const d of days) if (d >= monday && d <= today) thisWeekDays++;
+  const weekCookedDays: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i);
+    if (d > today) break;
+    if (days.has(d)) weekCookedDays.push(i);
+  }
+  const thisWeekDays = weekCookedDays.length;
+  const todayIndex = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${monday}T00:00:00Z`)) / 86_400_000,
+  );
 
   let cursor = days.has(today) ? today : addDays(today, -1);
   let currentStreakDays = 0;
@@ -45,7 +57,7 @@ export function computeStreak(
     cursor = addDays(cursor, -1);
   }
 
-  return { thisWeekDays, currentStreakDays };
+  return { thisWeekDays, currentStreakDays, weekCookedDays, todayIndex };
 }
 
 /** Load + compute the streak for one user (users.id UUID). Throws on DB error. */

@@ -19,8 +19,8 @@ export default function CollectionCard({ collection, active = false, onClick }: 
       style={{
         width: 96,
         height: 96,
-        border: active ? '2px solid #E8640C' : '0.5px solid #E8DDD0',
-        boxShadow: active ? '0 0 0 1px #E8640C' : undefined,
+        border: active ? '2px solid var(--hero)' : '0.5px solid var(--border)',
+        boxShadow: active ? '0 0 0 1px var(--hero)' : undefined,
       }}
     >
       {/* Top — emoji */}
@@ -36,7 +36,7 @@ export default function CollectionCard({ collection, active = false, onClick }: 
         style={{ background: '#fff', minHeight: 30 }}
       >
         <span
-          className="text-center font-medium leading-tight text-[#1A1A1A]"
+          className="text-center font-medium leading-tight text-foreground"
           style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
         >
           {collection.label}

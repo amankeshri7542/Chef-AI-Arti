@@ -39,7 +39,7 @@ export function StarRatingInteractive({
           <span
             style={{
               fontSize: starSize,
-              color: star <= active ? '#E8640C' : '#E8DDD0',
+              color: star <= active ? 'var(--hero)' : 'var(--border)',
               lineHeight: 1,
             }}
           >
@@ -74,7 +74,7 @@ export function StarRatingDisplay({ avg_rating, rating_count, size = 'md' }: Dis
             key={star}
             style={{
               fontSize: starSize,
-              color: star <= filled ? '#E8640C' : '#E8DDD0',
+              color: star <= filled ? 'var(--hero)' : 'var(--border)',
               lineHeight: 1,
             }}
           >
@@ -82,7 +82,7 @@ export function StarRatingDisplay({ avg_rating, rating_count, size = 'md' }: Dis
           </span>
         ))}
       </div>
-      <span style={{ fontSize: textSize, color: '#806244' }}>
+      <span style={{ fontSize: textSize, color: 'var(--muted)' }}>
         {avg_rating.toFixed(1)} ({rating_count})
       </span>
     </div>

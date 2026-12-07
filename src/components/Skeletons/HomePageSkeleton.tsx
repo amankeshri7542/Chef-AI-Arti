@@ -1,22 +1,8 @@
 export default function HomePageSkeleton() {
   return (
-    <>
-      {/* Shimmer keyframes */}
-      <style>{`
-        @keyframes skel-shimmer {
-          0% { background-position: -200% 0 }
-          100% { background-position: 200% 0 }
-        }
-        .skel-shine {
-          background: linear-gradient(90deg, #F5EDE3 0%, #FDDBC2 50%, #F5EDE3 100%);
-          background-size: 200% 100%;
-          animation: skel-shimmer 1.5s infinite;
-          border-radius: 8px;
-        }
-      `}</style>
-
+    <div aria-busy="true" aria-label="Load ho raha hai">
       {/* Sticky header — greeting + vrat */}
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E8DDD0] bg-white px-4 py-3">
+      <div className="screen-header flex items-center justify-between">
         <div>
           <div className="skel-shine" style={{ width: 200, height: 15, marginBottom: 4 }} />
           <div className="skel-shine" style={{ width: 120, height: 13 }} />
@@ -47,7 +33,7 @@ export default function HomePageSkeleton() {
           <div
             key={i}
             className="flex-shrink-0 rounded-2xl overflow-hidden"
-            style={{ width: 160, height: 190, background: '#FFF0E6', border: '1px solid #E8DDD0' }}
+            style={{ width: 160, height: 190, background: 'var(--hero-lt)', border: '1px solid var(--border)' }}
           >
             <div className="skel-shine" style={{ width: '100%', height: 108, borderRadius: 0 }} />
             <div className="p-2.5">
@@ -64,6 +50,6 @@ export default function HomePageSkeleton() {
       </div>
 
       <div className="pb-24" />
-    </>
+    </div>
   );
 }

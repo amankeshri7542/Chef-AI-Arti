@@ -45,16 +45,16 @@ export default function PWAInstallButton() {
   return (
     <button
       onClick={handleInstall}
-      className="flex w-full items-center gap-3 rounded-xl border border-[#E8DDD0] bg-white px-4 py-3"
+      className="flex w-full items-center gap-3 rounded-xl border border-border bg-white px-4 py-3"
     >
       <span className="text-xl">📲</span>
       <div className="flex flex-col items-start">
-        <span className="text-[13px] font-semibold text-[#1A1A1A]">App install karo</span>
-        <span className="text-[13px] text-[#806244]">
+        <span className="text-[13px] font-semibold text-foreground">App install karein</span>
+        <span className="text-[13px] text-muted">
           Phone pe save karein — bina browser ke khole
         </span>
       </div>
-      <span className="ml-auto text-[13px] font-semibold text-[#BF4E06]">Install →</span>
+      <span className="ml-auto text-[13px] font-semibold text-primary-dark">Install karein</span>
     </button>
   );
 }

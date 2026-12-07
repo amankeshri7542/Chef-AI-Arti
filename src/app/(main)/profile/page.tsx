@@ -58,11 +58,8 @@ export default async function ProfilePage() {
     .filter(Boolean);
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9]">
-      {/* Top bar */}
-      <div className="sticky top-0 z-10 flex h-14 items-center border-b border-[#E8DDD0] bg-white px-4">
-        <p className="text-[16px] font-bold text-[#1A1A1A]">Aapka Profile 👤</p>
-      </div>
+    <div className="min-h-screen bg-background">
+      {/* ProfileClient renders its own sticky editorial header — no second bar. */}
 
       <ProfileClient
         name={name}

@@ -6,6 +6,8 @@ const isPublicPage = createRouteMatcher([
   '/home',
   '/recipe/(.*)',
   '/search',
+  // Kirana list lives in localStorage — no account needed.
+  '/kirana',
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/sso-callback(.*)',
