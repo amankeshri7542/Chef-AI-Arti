@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSignIn } from '@clerk/nextjs/legacy';
 import { useRouter } from 'next/navigation';
 import { Steam } from '@/components/editorial/DishArt';
+import Icon from '@/components/editorial/Icon';
 
 export default function SignInPage() {
   const { isLoaded, signIn } = useSignIn();
@@ -49,17 +50,17 @@ export default function SignInPage() {
             if (window.history.length > 1) router.back();
             else router.push('/home');
           }}
-          aria-label="Band karo"
-          className="absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full text-[18px] transition-opacity active:opacity-70"
+          aria-label="Band karein"
+          className="absolute right-4 top-[max(16px,env(safe-area-inset-top))] flex h-12 w-12 items-center justify-center rounded-full transition-opacity active:opacity-70"
           style={{ background: 'var(--hero-lt)', color: 'var(--hero-dk)' }}
         >
-          ✕
+          <Icon name="close" size={20} sw={2.2} />
         </button>
       )}
       <div className="w-full max-w-sm text-center">
         <div className="flex justify-center"><Steam size={44} color="var(--terracotta)" /></div>
         <div className="t-overline mt-3" style={{ color: 'var(--hero-dk)' }}>Aapki apni rasoi</div>
-        <h1 className="t-display mt-1" style={{ fontSize: 32, color: 'var(--text)' }}>Chief-AI-Arti</h1>
+        <h1 className="t-display mt-1" style={{ fontSize: 32, color: 'var(--text)' }}>Chef Arti</h1>
         <p className="t-ital mt-1" style={{ fontSize: 16, color: 'var(--muted)' }}>Aaj kya banao?</p>
 
         <button
@@ -73,11 +74,11 @@ export default function SignInPage() {
           ) : (
             <GoogleIcon />
           )}
-          Google se login karo
+          Google se login karein
         </button>
 
         {error && (
-          <div className="r-card mt-4 px-4 py-3 text-left" style={{ background: 'var(--hero-lt)', borderColor: '#F5A55B' }}>
+          <div className="r-card mt-4 px-4 py-3 text-left" style={{ background: 'var(--hero-lt)', borderColor: 'color-mix(in srgb, var(--hero) 40%, var(--border))' }}>
             <p className="text-sm" style={{ color: 'var(--hero-dk)' }}>{error}</p>
           </div>
         )}

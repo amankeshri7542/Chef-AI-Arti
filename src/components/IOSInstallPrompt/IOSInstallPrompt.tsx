@@ -45,7 +45,7 @@ export function IOSInstallBanner() {
   return (
     <div
       className="mx-4 mt-3 rounded-2xl px-4 py-4"
-      style={{ background: '#FFF0E6', border: '1px solid var(--border)' }}
+      style={{ background: 'var(--hero-lt)', border: '1px solid var(--border)' }}
     >
       <div className="flex items-start justify-between">
         <p className="text-[14px] font-bold" style={{ color: 'var(--terracotta)' }}>
@@ -111,7 +111,7 @@ function InstallSteps() {
         text={'"Add to Home Screen" pe tap karein'}
         detail="Phir 'Add' dabaein — bas!"
       />
-      <p className="mt-1 text-[11px]" style={{ color: 'var(--muted)' }}>
+      <p className="mt-1 text-[13px]" style={{ color: 'var(--muted)' }}>
         App icon Home Screen pe aa jayega — bina browser ke kholein! 🎉
       </p>
     </div>
@@ -122,8 +122,8 @@ function Step({ number, icon, text, detail }: { number: number; icon: string; te
   return (
     <div className="flex items-start gap-2.5">
       <span
-        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
-        style={{ background: 'var(--saffron, #E8640C)' }}
+        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[12px] font-bold text-white"
+        style={{ background: 'var(--hero)' }}
       >
         {number}
       </span>
@@ -131,7 +131,7 @@ function Step({ number, icon, text, detail }: { number: number; icon: string; te
         <p className="text-[13px] font-medium" style={{ color: 'var(--text)' }}>
           {icon} {text}
         </p>
-        <p className="text-[11px]" style={{ color: 'var(--muted)' }}>{detail}</p>
+        <p className="text-[13px]" style={{ color: 'var(--muted)' }}>{detail}</p>
       </div>
     </div>
   );

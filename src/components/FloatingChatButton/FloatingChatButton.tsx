@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import ChatWindow from '@/components/ChatWindow/ChatWindow';
+import Icon from '@/components/editorial/Icon';
 
 interface FloatingChatButtonProps {
   recipeId?: string;
@@ -19,9 +20,9 @@ export default function FloatingChatButton({ recipeId, recipeName, subscriptionS
         onClick={() => setChatOpen(true)}
         className="fixed bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full shadow-lg"
         style={{ background: '#E8640C' }}
-        aria-label="Chat kholo"
+        aria-label="Chat kholiye"
       >
-        <span className="text-2xl">💬</span>
+        <Icon name="chat" size={26} color="#fff" />
       </button>
 
       <ChatWindow

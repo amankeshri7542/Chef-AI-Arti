@@ -8,7 +8,7 @@ export async function POST(
 ) {
   const { userId } = await auth();
   if (!userId) {
-    return NextResponse.json({ error: 'Login karo pehle' }, { status: 401 });
+    return NextResponse.json({ error: 'Login karein pehle' }, { status: 401 });
   }
 
   const { id: recipeId } = await params;
@@ -49,7 +49,7 @@ export async function POST(
 
   if (!history) {
     return NextResponse.json(
-      { error: 'Pehle recipe banao, phir rating do! 🍳' },
+      { error: 'Pehle recipe banaiye, phir rating dijiye! 🍳' },
       { status: 403 },
     );
   }

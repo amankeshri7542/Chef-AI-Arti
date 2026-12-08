@@ -1,6 +1,7 @@
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
+import { isPaid } from '@/lib/subscription';
 
 export async function GET() {
   // 1. Auth
@@ -21,8 +22,8 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    status: user.subscription_status,
+    status: isPaid(user) ? 'paid' : 'free',
     ends_at: user.subscription_ends_at,
-    isPaid: user.subscription_status === 'paid',
+    isPaid: isPaid(user),
   });
 }

@@ -3,6 +3,7 @@
 import { AuthenticateWithRedirectCallback } from '@clerk/nextjs';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clerkEnabled } from '@/lib/clerk-enabled';
 
 // After Google OAuth completes, Clerk calls this page.
 // AuthenticateWithRedirectCallback handles the token exchange and redirects.
@@ -19,14 +20,14 @@ export default function SsoCallbackPage() {
 
   if (timedOut) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFFDF9] px-6 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
         <p className="text-4xl">🙏</p>
-        <p className="mt-3 text-base font-semibold text-[#1A1A1A]">Login ho gaya!</p>
-        <p className="mt-1 text-sm text-[#806244]">Redirect ho rahi hai, ek second ruko...</p>
+        <p className="mt-3 text-base font-semibold text-foreground">Login ho gaya!</p>
+        <p className="mt-1 text-sm text-muted">Redirect ho rahi hai, bas ek second...</p>
         <button
           type="button"
           onClick={() => router.push('/home')}
-          className="mt-6 rounded-xl bg-[#E8640C] px-6 py-3 text-sm font-medium text-white"
+          className="mt-6 rounded-xl bg-primary-dark min-h-12 px-6 py-3 text-sm font-medium text-white"
         >
           Ghar chalein →
         </button>
@@ -36,15 +37,17 @@ export default function SsoCallbackPage() {
 
   return (
     <>
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFFDF9]">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-background">
         <p className="text-4xl">🍳</p>
-        <p className="mt-3 text-sm text-[#806244]">Login ho rahi hai...</p>
-        <div className="mt-3 h-5 w-5 animate-spin rounded-full border-2 border-[#E8640C] border-t-transparent" />
+        <p className="mt-3 text-sm text-muted">Login ho rahi hai...</p>
+        <div className="mt-3 h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
+      {clerkEnabled && (
       <AuthenticateWithRedirectCallback
         signInForceRedirectUrl="/api/users/sync-redirect"
         signUpForceRedirectUrl="/api/users/sync-redirect"
       />
+      )}
     </>
   );
 }

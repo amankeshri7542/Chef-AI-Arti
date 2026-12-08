@@ -11,11 +11,20 @@ import {
   getChatSession,
   setChatSession,
   compressAndUpdateSession,
+  refundRateLimit,
   RATE_LIMITS,
 } from '@/lib/redis';
+import { tierOf } from '@/lib/subscription';
 import { searchKnowledge, hasSafetyFlag } from '@/lib/knowledge';
 import { buildPersonalizationContext } from '@/lib/personalization';
 import type { ChatSession, ChatMessage } from '@/types/index';
+
+const MAX_MESSAGE_CHARS = 1000;
+
+// recent_messages is kept up to this many entries between compressions. The
+// old code trimmed to 5 on every save and then checked `length % 10 === 0`,
+// which could never be true (max 5 + 2 = 7) — compression never fired.
+const COMPRESS_AT = 10;
 
 interface MessageBody {
   message: string;
@@ -36,6 +45,12 @@ export async function POST(req: NextRequest) {
     if (!message?.trim()) {
       return NextResponse.json({ error: 'Message required' }, { status: 400 });
     }
+    if (typeof message !== 'string' || message.length > MAX_MESSAGE_CHARS) {
+      return NextResponse.json(
+        { error: `Sawaal thoda chhota likhiye — ${MAX_MESSAGE_CHARS} akshar tak.` },
+        { status: 400 },
+      );
+    }
 
     // Chat opened from home has no recipe context. Treat empty/'general' as no recipe.
     const hasRecipeContext = Boolean(recipeName && recipeName !== 'general');
@@ -45,7 +60,7 @@ export async function POST(req: NextRequest) {
     const { data: user } = await supabase
       .from('users')
       .select(
-        'diet_type, family_size, is_vrat_mode, spice_preference, subscription_status, preferred_region, cooking_skill, time_preference, kitchen_setup, cooking_for',
+        'diet_type, family_size, is_vrat_mode, spice_preference, subscription_status, subscription_ends_at, preferred_region, cooking_skill, time_preference, kitchen_setup, cooking_for',
       )
       .eq('clerk_user_id', userId)
       .single<{
@@ -54,6 +69,7 @@ export async function POST(req: NextRequest) {
         is_vrat_mode: boolean;
         spice_preference: string;
         subscription_status: string;
+        subscription_ends_at: string | null;
         preferred_region: string | null;
         cooking_skill: string | null;
         time_preference: string | null;
@@ -64,7 +80,7 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 });
 
     // 3. Rate limit — tiered by subscription status
-    const subStatus = (user.subscription_status === 'paid' ? 'paid' : 'free') as 'free' | 'paid';
+    const subStatus = tierOf(user);
     const allowed = await checkRateLimit(userId, 'chat', subStatus);
     if (!allowed) {
       const limit = RATE_LIMITS[subStatus].chat;
@@ -185,13 +201,15 @@ export async function POST(req: NextRequest) {
       reply = await chatCompletion(messages, CHAT_MODEL);
     } catch (err: unknown) {
       Sentry.captureException(err);
+      // Our failure, not hers — give the sawaal back.
+      await refundRateLimit(userId, 'chat');
       const errMsg = err instanceof Error ? err.message : String(err);
       console.error('[chat/message] 500 error:', errMsg);
       if (err && typeof err === 'object' && 'status' in err) {
         console.error('[chat/message] OpenAI error status:', (err as { status: number }).status);
       }
       return NextResponse.json(
-        { error: 'Arti thodi thak gayi! Thodi der mein try karo 😅' },
+        { error: 'Arti thodi thak gayi! Thodi der mein try kariye 😅' },
         { status: 500 },
       );
     }
@@ -203,18 +221,28 @@ export async function POST(req: NextRequest) {
       { role: 'assistant', content: reply },
     ];
 
-    if (updatedMessages.length > 0 && updatedMessages.length % 10 === 0) {
-      await compressAndUpdateSession(
-        userId,
-        updatedMessages.map((m) => ({ role: m.role, content: m.content })),
-        session.compressed_memory.current_recipe ?? 'general',
-        session.compressed_memory.cooking_progress ?? '',
-      );
-    } else {
-      await setChatSession(userId, {
-        compressed_memory: session.compressed_memory,
-        recent_messages: updatedMessages.slice(-5),
-      });
+    // The reply is already generated and the sawaal already counted, so a
+    // failure while compressing/saving the session must not turn this into a
+    // 500 — log it and still return the reply. Kept awaited (not after()) so a
+    // quick follow-up message can't read a stale session and then have this
+    // write clobber the newer one.
+    try {
+      if (updatedMessages.length >= COMPRESS_AT) {
+        await compressAndUpdateSession(
+          userId,
+          updatedMessages.map((m) => ({ role: m.role, content: m.content })),
+          session.compressed_memory,
+          user.family_size,
+        );
+      } else {
+        await setChatSession(userId, {
+          compressed_memory: session.compressed_memory,
+          recent_messages: updatedMessages.slice(-COMPRESS_AT),
+        });
+      }
+    } catch (err) {
+      Sentry.captureException(err);
+      console.error('[chat/message] session save failed:', err instanceof Error ? err.message : err);
     }
 
     // 11. Remaining count

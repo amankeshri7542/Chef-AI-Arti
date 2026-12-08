@@ -31,5 +31,20 @@ export async function PATCH(
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  // isPaid() also requires subscription_ends_at to be null or in the future.
+  // An admin grant on a user whose old Razorpay period already lapsed would
+  // otherwise stay free — clear a PAST end date (null = admin-granted, no end).
+  if (body.subscription_status === 'paid') {
+    const { error: endsErr } = await supabase
+      .from('users')
+      .update({ subscription_ends_at: null })
+      .eq('id', id)
+      .lt('subscription_ends_at', new Date().toISOString());
+    if (endsErr) {
+      return NextResponse.json({ error: endsErr.message }, { status: 500 });
+    }
+  }
+
   return NextResponse.json({ success: true, subscription_status: body.subscription_status });
 }

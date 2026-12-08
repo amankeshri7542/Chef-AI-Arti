@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { GeneratedRecipe } from '@/lib/generate-recipe';
 import { getIngredientEmoji } from '@/lib/emoji';
 import Icon from '@/components/editorial/Icon';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
+import CookingMode, { type CookIngredient, type CookCloseReason, type CookFinishStatus } from '@/components/CookingMode';
+import { haptic } from '@/lib/haptics';
 
 interface CookResult {
   promoted?: boolean;
@@ -28,25 +30,57 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CookResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cookOpen, setCookOpen] = useState(false);
+  const resultRef = useRef<HTMLElement>(null);
+  // Shared in-flight cook POST — the page button and Cook Mode never double-post.
+  const cookReqRef = useRef<Promise<boolean> | null>(null);
 
-  async function handleCooked() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/recipes/pending/${pendingId}/cook`, {
-        method: 'POST',
-      });
-      if (!res.ok && res.status !== 200) {
-        setError('Kuch gadbad ho gayi, dobara try karein');
-        setLoading(false);
-        return;
-      }
-      const data: CookResult = await res.json();
-      setResult(data);
-    } catch {
-      setError('Kuch gadbad ho gayi, dobara try karein');
+  // Stable, sorted copies — Cook Mode parses these once per recipe.
+  const sortedSteps = useMemo(() => [...recipe.steps].sort((a, b) => a.step - b.step), [recipe.steps]);
+  const cookIngredients = useMemo<CookIngredient[]>(
+    () => recipe.ingredients.map((ing) => ({ name: ing.name, prep: ing.prep, qty: ing.qty_desi ?? '' })),
+    [recipe.ingredients],
+  );
+
+  function handleCookClose(reason: CookCloseReason) {
+    setCookOpen(false);
+    if (reason === 'finished') {
+      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
     }
-    setLoading(false);
+  }
+
+  /** Resolves true once the cook is recorded. Errors show inline under the page button. */
+  function handleCooked(): Promise<boolean> {
+    if (cookReqRef.current) return cookReqRef.current;
+    const req = (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/recipes/pending/${pendingId}/cook`, {
+          method: 'POST',
+        });
+        if (!res.ok && res.status !== 200) {
+          setError('Kuch gadbad ho gayi, dobara try karein');
+          return false;
+        }
+        const data: CookResult = await res.json();
+        setResult(data);
+        return true;
+      } catch {
+        setError('Kuch gadbad ho gayi, dobara try karein');
+        return false;
+      } finally {
+        setLoading(false);
+        cookReqRef.current = null;
+      }
+    })();
+    cookReqRef.current = req;
+    return req;
+  }
+
+  async function handleCookFinish(): Promise<CookFinishStatus> {
+    if (result) return 'saved';
+    return (await handleCooked()) ? 'saved' : 'failed';
   }
 
   const heroRecipe = {
@@ -61,7 +95,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
       <div className="tadka-host" style={{ position: 'relative', height: 260 }}>
         <DishImage recipe={heroRecipe} big priority sizes="100vw" style={{ position: 'absolute', inset: 0 }} />
         <div className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(44,24,16,0.25) 0%, transparent 35%, transparent 50%, rgba(44,24,16,0.7) 100%)' }} />
-        <button type="button" onClick={() => router.back()} aria-label="Wapas jao" className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full" style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}>
+        <button type="button" onClick={() => router.back()} aria-label="Wapas jaayein" className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full" style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}>
           <Icon name="back" size={20} color="#fff" />
         </button>
         {youtubeVideoId && <p className="pointer-events-none absolute right-2 top-4 text-white/80" style={{ fontSize: 10, zIndex: 3 }}>📺 YouTube</p>}
@@ -77,7 +111,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         {/* Arti banner */}
         <div className="r-card" style={{ padding: '12px 16px', background: 'var(--hero-lt)', borderColor: '#F5A55B', display: 'flex', alignItems: 'center', gap: 10 }}>
           <Icon name="sparkle" size={18} color="var(--hero-dk)" />
-          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Arti ne yeh aapke liye banaya — try karke batao!</span>
+          <span style={{ fontSize: 13.5, color: 'var(--text)' }}>Arti ne yeh aapke liye banaya — try karke bataiye!</span>
         </div>
 
         {/* meta */}
@@ -88,6 +122,21 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
             )}
             {recipe.description && <p style={{ marginTop: 12, fontSize: 14.5, color: 'var(--text)', lineHeight: 1.55 }}>{recipe.description}</p>}
           </div>
+        )}
+
+        {/* Cook Mode entry */}
+        {sortedSteps.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic('tap');
+              setCookOpen(true);
+            }}
+            className="r-cta tap-spring"
+            aria-haspopup="dialog"
+          >
+            <Icon name="flame" size={20} color="#fff" /> Cooking shuru karein
+          </button>
         )}
 
         <Divider />
@@ -110,7 +159,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         <section>
           <SectionHead over="Vidhi" title="Kaise banayein" style={{ marginBottom: 14 }} />
           <div className="flex flex-col" style={{ gap: 10 }}>
-            {[...recipe.steps].sort((a, b) => a.step - b.step).map((s) => (
+            {sortedSteps.map((s) => (
               <div key={s.step} className="r-card" style={{ padding: '14px 16px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <span style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: 'var(--hero)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14 }}>{s.step}</span>
                 <div style={{ flex: 1 }}>
@@ -125,17 +174,17 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
         </section>
 
         {/* Cook action / result */}
-        <section style={{ marginTop: 8, marginBottom: 16 }}>
+        <section ref={resultRef} style={{ marginTop: 8, marginBottom: 16, scrollMarginTop: 80 }}>
           {!result ? (
             <>
-              <button type="button" disabled={loading} onClick={handleCooked} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
-                <Icon name="check" size={20} color="#fff" sw={2.4} /> {loading ? 'Ruko zara…' : 'Bana liya!'}
+              <button type="button" disabled={loading} onClick={() => void handleCooked()} className="r-cta tap-spring disabled:opacity-50" style={{ background: 'var(--green)' }}>
+                <Icon name="check" size={20} color="#fff" sw={2.4} /> {loading ? 'Zara rukiye…' : 'Bana liya!'}
               </button>
               {error && <p className="text-center" style={{ marginTop: 12, fontSize: 13, color: 'var(--hero-dk)' }}>{error}</p>}
             </>
           ) : result.alreadyCooked ? (
             <div className="r-card" style={{ padding: '16px', textAlign: 'center' }}>
-              <p style={{ fontSize: 14, color: 'var(--text)' }}>Aap pehle hi bana chuke ho 😊</p>
+              <p style={{ fontSize: 14, color: 'var(--text)' }}>Aap pehle hi bana chuke hain 😊</p>
             </div>
           ) : result.promoted ? (
             <div className="r-card tadka-host" style={{ padding: '20px 16px', textAlign: 'center', background: 'var(--green-lt)', borderColor: 'var(--green)' }}>
@@ -143,7 +192,7 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
               <p style={{ marginTop: 4, fontSize: 13.5, color: 'var(--green)' }}>Yeh recipe ab sabke liye library mein aa gayi</p>
               {result.recipeId && (
                 <button type="button" onClick={() => router.push('/recipe/' + result.recipeId)} className="r-cta tap-spring" style={{ marginTop: 14 }}>
-                  Library mein dekho <Icon name="chevR" size={18} color="#fff" />
+                  Library mein dekhiye <Icon name="chevR" size={18} color="#fff" />
                 </button>
               )}
             </div>
@@ -158,6 +207,17 @@ export default function PendingRecipeClient({ pendingId, recipe, youtubeVideoId 
           )}
         </section>
       </div>
+
+      {/* Full-screen Cook Mode — finishing runs this page's own "Bana liya!" */}
+      <CookingMode
+        open={cookOpen}
+        recipeId={`pending-${pendingId}`}
+        recipeName={recipe.name_hinglish}
+        steps={sortedSteps}
+        ingredients={cookIngredients}
+        onFinish={handleCookFinish}
+        onClose={handleCookClose}
+      />
     </div>
   );
 }

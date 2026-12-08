@@ -128,6 +128,15 @@ Sign-in page: single "Google se login karo" button. No OTP flow.
 - North Indian household vocabulary (katori, chammach, tadka, bhuno, sukha/tariwala).
 
 ## Build Status
+SESSION 40 ✅ — PREMIUM UPGRADE (branch premium-upgrade; full plan + pending steps in docs/PREMIUM-PLAN.md)
+  - TRUST: src/lib/subscription.ts isPaid()/tierOf() (subscription_ends_at honoured everywhere; never trust subscription_status alone). Razorpay webhook: two-state Redis idempotency ('processing' 60s → 409 on retry, 'done' 7d), timingSafeEqual sig, handles halted/completed, notes.user_id fallback. Diet allow-list (dietAllowList) on every recipe surface. Daily rate limits keyed + reset at IST midnight. cooked route: once per IST day via Redis SET NX.
+  - PROMOTION: pending AI recipe → recipes is claimed with a conditional update (status pending→promoted) before insert, in both auto (3rd cook) and admin approve routes; unclaim on failure.
+  - MIGRATIONS WRITTEN, NOT APPLIED: scripts/migrations/20261207_match_recipes_diet_list.sql (match_recipes_v2) and 20261207_pending_cooks.sql. Code falls back if absent.
+  - COOK MODE: src/components/CookingMode/* — full screen, wake lock, parallel step timers (sessionStorage resume; stale alarms >60s don't ring), seeti counter, samagri tick-off, auto read-aloud, celebration that waits for the save (saved/failed/guest states). Timers live in the recipe page only.
+  - DESIGN: single token layer in globals.css (premium-ui.css/production-overrides.css deleted); shared Sheet; Icon component instead of emoji controls; labels.ts (spiceLabel/dietLabel/regionLabel/vibeLabel) — never show slugs; recipe-time.ts displayMinutes() (overnight soak not added to total).
+  - NEW: kirana list (/kirana, localStorage, WhatsApp share), streak card (/api/users/streak), persistent Aaj ki Thali with swaps, search state in URL, inline chat, friendly error/404 pages, Sentry via instrumentation files.
+  - DEV: /playground (non-production only) renders real screens from scripts/seed/recipes.json. src/lib/clerk-enabled.ts: when a non-production build has no Clerk key, the app runs without Clerk and proxy.ts sends everything to /playground. Production (VERCEL_ENV) always requires Clerk. OpenAI client is lazy (getOpenAI) so builds need no secrets.
+  - COPY: all visible strings in "aap" form (-iye/-ein); tagline "Aaj kya banao?" kept as brand.
 SESSION 37 ✅ — iOS install prompt, parallel YT transcripts, south-indian seeding + regional guarantee, search re-rank, saved_count surfacing, personalization lib
   - PHASE 1 (iOS install prompt): IOSInstallPrompt component (banner + profile section). Detects iOS Safari via userAgent + !navigator.standalone. First-visit banner (localStorage-dismissed). Persistent "📱 iPhone install karein" section in ProfileClient. Android beforeinstallprompt flow unchanged.
   - PHASE 2 (parallel YT transcripts): generate-recipe.ts now fetches transcripts for top 5 candidates via Promise.allSettled. Logs timing + success rate. Falls back to direct GPT if all fail. Backward-compatible — all existing callers unchanged.

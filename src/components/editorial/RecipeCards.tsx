@@ -10,8 +10,9 @@
 import type { Recipe } from '@/types/index';
 import DishImage from './DishArt';
 import Icon from './Icon';
+import { displayMinutes } from '@/lib/recipe-time';
 
-const totalMin = (r: Recipe) => r.cook_time_minutes + r.prep_time_minutes;
+const totalMin = (r: Recipe) => displayMinutes(r);
 
 function VratTag() {
   return (
@@ -26,7 +27,7 @@ function VratTag() {
 function SavedTag() {
   return (
     <span
-      aria-label="Saved"
+      aria-label="Saved hai"
       style={{ position: 'absolute', top: 8, right: 8, width: 26, height: 26, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(4px)' }}
     >
       <Icon name="heart" size={14} color="#C0392B" />
@@ -86,7 +87,7 @@ export function GridCard({ recipe, onOpen, saved, idx = 0 }: { recipe: Recipe; o
         {recipe.is_vrat_friendly && <VratTag />}
         {saved && <SavedTag />}
         <div style={{ position: 'absolute', left: 12, right: 12, bottom: 10 }}>
-          <div className="t-display" style={{ color: '#fff', fontSize: 17, lineHeight: 1.15, marginBottom: 3 }}>{recipe.name_hinglish}</div>
+          <div className="t-display" style={{ color: '#fff', fontSize: 17, lineHeight: 1.15, marginBottom: 3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{recipe.name_hinglish}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'rgba(255,255,255,0.92)', fontSize: 12 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon name="clock" size={12} /> {totalMin(recipe)} min</span>
             <Rating r={recipe} light />

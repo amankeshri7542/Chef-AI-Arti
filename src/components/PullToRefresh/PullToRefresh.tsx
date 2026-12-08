@@ -18,6 +18,8 @@ const MAX_PULL = 110;
 export default function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  // Mirrors `armed` for rendering: no height transition while the finger drags.
+  const [dragging, setDragging] = useState(false);
   const startY = useRef<number | null>(null);
   const armed = useRef(false);
 
@@ -26,6 +28,7 @@ export default function PullToRefresh({ onRefresh, children }: PullToRefreshProp
     if (window.scrollY <= 0) {
       startY.current = e.touches[0].clientY;
       armed.current = true;
+      setDragging(true);
     } else {
       armed.current = false;
     }
@@ -46,6 +49,7 @@ export default function PullToRefresh({ onRefresh, children }: PullToRefreshProp
   const onTouchEnd = useCallback(async () => {
     if (!armed.current || refreshing) return;
     armed.current = false;
+    setDragging(false);
     startY.current = null;
     if (pull >= THRESHOLD) {
       setRefreshing(true);
@@ -71,7 +75,7 @@ export default function PullToRefresh({ onRefresh, children }: PullToRefreshProp
         className="flex items-center justify-center overflow-hidden"
         style={{
           height: pull,
-          transition: armed.current ? 'none' : 'height 0.25s ease-out',
+          transition: dragging ? 'none' : 'height 0.25s ease-out',
         }}
       >
         <span
@@ -85,7 +89,7 @@ export default function PullToRefresh({ onRefresh, children }: PullToRefreshProp
           🍲
         </span>
         {ready && !refreshing && (
-          <span className="ml-2 text-[12px] font-medium text-[#806244]">Chhodo refresh ke liye</span>
+          <span className="ml-2 text-[12px] font-medium text-muted">Chhodiye, refresh hoga</span>
         )}
       </div>
 

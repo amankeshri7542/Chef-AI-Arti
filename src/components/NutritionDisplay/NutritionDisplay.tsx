@@ -74,7 +74,7 @@ export default function NutritionDisplay({ nutrition, currentServings, baseServi
   return (
     <div
       className="rounded-xl px-4 py-4"
-      style={{ background: 'linear-gradient(135deg, #FFF0E6, #FFF8F0)', border: '1px solid #E8DDD0' }}
+      style={{ background: 'linear-gradient(135deg, var(--hero-lt), var(--cream))', border: '1px solid var(--border)' }}
     >
       <div className="flex items-center gap-4">
         {/* Left — SVG donut */}
@@ -104,8 +104,8 @@ export default function NutritionDisplay({ nutrition, currentServings, baseServi
           </svg>
           {/* Center text */}
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <AnimatedNumber value={scaled.calories} className="text-[16px] font-bold text-[#1A1A1A]" />
-            <span className="text-[11px] text-[#806244]">kcal</span>
+            <AnimatedNumber value={scaled.calories} className="text-[16px] font-bold text-foreground" />
+            <span className="text-[12px] text-muted">kcal</span>
           </div>
         </div>
 
@@ -120,7 +120,7 @@ export default function NutritionDisplay({ nutrition, currentServings, baseServi
               <span className="text-[13px] text-[#5C3D1E]">
                 {m.emoji} {m.label}:
               </span>
-              <span className="text-[13px] font-semibold text-[#1A1A1A] ml-auto">
+              <span className="text-[13px] font-semibold text-foreground ml-auto">
                 <AnimatedNumber value={m.value} decimals={1} />{m.unit}
               </span>
             </div>
@@ -129,14 +129,14 @@ export default function NutritionDisplay({ nutrition, currentServings, baseServi
       </div>
 
       {/* Bottom row */}
-      <div className="flex items-center justify-between mt-3 pt-2" style={{ borderTop: '1px solid #E8DDD0' }}>
-        <span className="text-[13px] font-semibold text-[#1A1A1A]">{heavinessLabel}</span>
-        <span className="text-[12px] text-[#806244]">{currentServings} logon ke liye total</span>
+      <div className="flex items-center justify-between mt-3 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+        <span className="text-[13px] font-semibold text-foreground">{heavinessLabel}</span>
+        <span className="text-[12px] text-muted">{currentServings} logon ke liye total</span>
       </div>
 
       {/* Low confidence disclaimer */}
       {nutrition.confidence === 'low' && (
-        <p className="mt-1 text-[11px] text-[#806244] italic">
+        <p className="mt-1 text-[12px] text-muted italic">
           ~Anumaan hai, exact nahi
         </p>
       )}

@@ -4,11 +4,16 @@
 
 let voicesLoaded = false;
 
+// Every speakText()/stopSpeaking() bumps this. A speak that was deferred while
+// voices load checks it before talking, so a stop issued in that window (step
+// change, closing Cook Mode, leaving the page) really silences it.
+let generation = 0;
+
 function pickVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   return (
-    voices.find((v) => v.lang.startsWith('hi')) ??
-    voices.find((v) => v.lang.startsWith('en-IN')) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith('hi')) ??
+    voices.find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('en-in')) ??
     null
   );
 }
@@ -25,7 +30,10 @@ export interface SpeakOptions {
 export function speakText(text: string, opts: SpeakOptions = {}): void {
   if (!isTTSSupported()) return;
 
+  const myGeneration = ++generation;
+
   const speak = () => {
+    if (myGeneration !== generation) return; // stopped or superseded meanwhile
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice();
     if (voice) {
@@ -68,5 +76,11 @@ export function speakText(text: string, opts: SpeakOptions = {}): void {
 
 export function stopSpeaking(): void {
   if (!isTTSSupported()) return;
+  generation++; // cancels any speak still waiting for voices
   window.speechSynthesis.cancel();
+}
+
+export function isSpeaking(): boolean {
+  if (!isTTSSupported()) return false;
+  return window.speechSynthesis.speaking || window.speechSynthesis.pending;
 }

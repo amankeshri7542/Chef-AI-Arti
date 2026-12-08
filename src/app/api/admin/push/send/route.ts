@@ -36,8 +36,18 @@ export async function POST(req: NextRequest) {
   }
 
   let query = supabase.from('users').select('id').in('id', subscribedIds);
-  if (tgt !== 'all') {
-    query = query.eq('subscription_status', tgt);
+  // Mirror isPaid() in lib/subscription.ts: paid = status 'paid' AND
+  // subscription_ends_at not yet passed (NULL = no end date). Free is the
+  // exact complement, so a lapsed 'paid' user lands in Free, not nowhere.
+  const nowIso = new Date().toISOString();
+  if (tgt === 'paid') {
+    query = query
+      .eq('subscription_status', 'paid')
+      .or(`subscription_ends_at.is.null,subscription_ends_at.gt.${nowIso}`);
+  } else if (tgt === 'free') {
+    query = query.or(
+      `subscription_status.is.null,subscription_status.neq.paid,subscription_ends_at.lte.${nowIso}`,
+    );
   }
   const { data: users } = await query;
 

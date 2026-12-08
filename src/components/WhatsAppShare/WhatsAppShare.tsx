@@ -1,5 +1,7 @@
 'use client';
 
+import Icon from '@/components/editorial/Icon';
+
 interface WhatsAppShareProps {
   recipeName: string;
   recipeId: string;
@@ -19,7 +21,7 @@ export default function WhatsAppShare({
       return;
     }
     const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const text = `*${recipeName}* — Chief AI Arti pe banao!\n${appUrl}/recipe/${recipeId}`;
+    const text = `*${recipeName}* — Chief AI Arti pe banaiye!\n${appUrl}/recipe/${recipeId}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   }
 
@@ -27,9 +29,10 @@ export default function WhatsAppShare({
     <button
       type="button"
       onClick={handleShare}
-      className="flex h-12 items-center gap-2 rounded-full border border-[#E8DDD0] bg-white px-4 text-[13px] font-medium text-[#1A1A1A] active:bg-[#FFF0E6]"
+      className="tap-spring flex h-12 items-center gap-2 rounded-full border border-border bg-card px-4 text-[14px] font-medium text-foreground active:bg-primary-light"
     >
-      {isPaid ? '📤 WhatsApp par bhejo' : '🔒 WhatsApp (Premium)'}
+      <Icon name={isPaid ? 'share' : 'lock'} size={17} color="var(--hero-dk)" />
+      {isPaid ? 'WhatsApp par bhejein' : 'WhatsApp (Premium)'}
     </button>
   );
 }

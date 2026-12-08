@@ -1,5 +1,9 @@
 /*
-=== RUN THIS IN SUPABASE SQL EDITOR (match_recipes) ===
+=== HISTORICAL — original match_recipes (session ≤29). STALE: per CLAUDE.md
+session-30 the LIVE function was since changed to a hierarchical diet filter
+(veg→veg, eggetarian→veg+egg, non-veg→all, vegan/jain→veg) and sets
+ivfflat.probes=10. Do NOT re-run this. The list-based successor is
+scripts/migrations/20261207_match_recipes_diet_list.sql (match_recipes_v2). ===
 
 CREATE OR REPLACE FUNCTION match_recipes(
   query_embedding vector(1536),
@@ -108,6 +112,7 @@ $$;
 
 import { createServerClient } from '@/lib/supabase';
 import { getEmbedding } from '@/lib/openai';
+import { dietAllowList, regionOriginsFor, type RecipeDietValue } from '@/lib/personalization';
 import type { Recipe, User, Ingredient, RecipeStep, VibeBadgeKey,
               DietType, RecipeCategory, MealType, ThumbnailSource,
               SpiceLevel, CookingStyle, RegionOrigin, Heaviness, RecipeSource } from '@/types/index';
@@ -179,6 +184,82 @@ type UserContext = Pick<
 > &
   Partial<Pick<User, 'time_preference' | 'cooking_skill' | 'kitchen_setup'>>;
 
+const ALL_DIETS: RecipeDietValue[] = ['veg', 'eggetarian', 'non-veg'];
+
+type SupabaseServer = ReturnType<typeof createServerClient>;
+
+interface MatchArgs {
+  vector: number[];
+  diets: RecipeDietValue[];
+  vratMode: boolean;
+  restrictions: string[];
+  disliked: string[];
+  matchCount: number;
+}
+
+/** Most permissive diet inside an allow-list ('non-veg' > 'eggetarian' > 'veg'). */
+function widestDiet(diets: RecipeDietValue[]): RecipeDietValue {
+  if (diets.includes('non-veg')) return 'non-veg';
+  if (diets.includes('eggetarian')) return 'eggetarian';
+  return 'veg';
+}
+
+// Set once match_recipes_v2 is found to be missing in this server instance,
+// so we don't pay a failed round-trip on every search until it's migrated.
+let v2Unavailable = false;
+
+/**
+ * Vector match over a LIST of allowed diets.
+ * Prefers `match_recipes_v2(diets text[])` (scripts/migrations/
+ * 20261207_match_recipes_diet_list.sql — NOT applied yet). Until then it
+ * falls back to the live single-diet `match_recipes`, called with the widest
+ * diet in the allow-list. Per CLAUDE.md session-30 the live function is
+ * already hierarchical (veg→veg, eggetarian→veg+egg, non-veg→all); the
+ * result is post-filtered to the allow-list either way, so it stays correct
+ * even if the live function were strict equality (just narrower).
+ */
+async function matchRecipesForDiets(
+  supabase: SupabaseServer,
+  a: MatchArgs,
+): Promise<RpcRecipeRow[]> {
+  const allowed = new Set<string>(a.diets);
+
+  if (!v2Unavailable) {
+    const v2 = await supabase.rpc('match_recipes_v2', {
+      query_embedding: a.vector,
+      diets: a.diets,
+      vrat_mode: a.vratMode,
+      restrictions: a.restrictions,
+      disliked: a.disliked,
+      match_count: a.matchCount,
+    });
+    if (!v2.error) {
+      return ((v2.data ?? []) as RpcRecipeRow[]).filter((r) => allowed.has(r.diet_type));
+    }
+    // PGRST202 = function not found in PostgREST's schema cache; 42883 = undefined function.
+    if (v2.error.code === 'PGRST202' || v2.error.code === '42883') v2Unavailable = true;
+    else console.error('[rag] match_recipes_v2 failed, falling back:', v2.error.message);
+  }
+
+  const { data, error } = await supabase.rpc('match_recipes', {
+    query_embedding: a.vector,
+    diet: widestDiet(a.diets),
+    vrat_mode: a.vratMode,
+    restrictions: a.restrictions,
+    disliked: a.disliked,
+    match_count: a.matchCount,
+  });
+  if (error) throw new Error(`match_recipes RPC failed: ${error.message}`);
+  return ((data ?? []) as RpcRecipeRow[]).filter((r) => allowed.has(r.diet_type));
+}
+
+export interface SearchRecipesOptions {
+  /** users.id UUID — used for the 7-day repeat penalty. null for guests. */
+  userUuid: string | null;
+  /** Guests are not diet-filtered (no known diet); signed-in users always are. */
+  guest?: boolean;
+}
+
 /**
  * Full RAG pipeline for recipe search.
  * STEP 1 — guard   STEP 2 — embed   STEP 3 — RPC (SQL pre-filter + vector)
@@ -187,7 +268,7 @@ type UserContext = Pick<
 export async function searchRecipes(
   query: string,
   user: UserContext,
-  userId: string,
+  opts: SearchRecipesOptions,
 ): Promise<RecipeSearchResult> {
   // STEP 1 — guard
   if (query.trim().length === 0) {
@@ -199,17 +280,16 @@ export async function searchRecipes(
   // STEP 2 — embed
   const vector = await getEmbedding(query);
 
-  // STEP 3 — SQL pre-filter + vector search via RPC
-  const { data: rpcRows, error } = await supabase.rpc('match_recipes', {
-    query_embedding: vector,
-    diet: user.diet_type,
-    vrat_mode: user.is_vrat_mode,
+  // STEP 3 — SQL pre-filter + vector search via RPC (diet allow-list, not
+  // exact equality: a non-veg user eats veg dishes too).
+  const rpcRows = await matchRecipesForDiets(supabase, {
+    vector,
+    diets: opts.guest ? ALL_DIETS : dietAllowList(user.diet_type),
+    vratMode: !!user.is_vrat_mode,
     restrictions: user.restrictions ?? [],
     disliked: user.disliked_ingredients ?? [],
-    match_count: 10,
+    matchCount: 10,
   });
-
-  if (error) throw new Error(`match_recipes RPC failed: ${error.message}`);
 
   // Relevance floor — nearest-neighbour search always returns *something*,
   // even for nonsense queries (noise ≈0.13). Raised 0.25→0.30: cross-cuisine
@@ -218,30 +298,36 @@ export async function searchRecipes(
   // direct name/tag match in the search route and never reach this floor, so
   // bumping it mainly pushes truly-absent dishes to the CASE-2 generate CTA.
   const SIMILARITY_FLOOR = 0.30;
-  const rows = ((rpcRows ?? []) as RpcRecipeRow[]).filter(
+  const rows = rpcRows.filter(
     (r) => r.similarity >= SIMILARITY_FLOOR,
   );
 
   if (rows.length === 0) {
-    return await emptyStateFallback(supabase);
+    return await emptyStateFallback(supabase, opts.guest ? ALL_DIETS : dietAllowList(user.diet_type));
   }
 
   // STEP 4 — re-rank: similarity + personalization boosts + recency penalty
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { data: historyRows } = await supabase
-    .from('cooking_history')
-    .select('recipe_id')
-    .eq('user_id', userId)
-    .gte('cooked_at', sevenDaysAgo);
+  // cooking_history.user_id is the users.id UUID (it used to be queried with
+  // the Clerk id / 'guest', so the repeat penalty never fired). Guests skip it.
+  let recentIds = new Set<string>();
+  if (opts.userUuid) {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: historyRows } = await supabase
+      .from('cooking_history')
+      .select('recipe_id')
+      .eq('user_id', opts.userUuid)
+      .gte('cooked_at', sevenDaysAgo);
+    recentIds = new Set((historyRows ?? []).map((h: { recipe_id: string }) => h.recipe_id));
+  }
 
-  const recentIds = new Set((historyRows ?? []).map((h: { recipe_id: string }) => h.recipe_id));
+  // Onboarding stores buckets ('UP-Bihar'); recipes store states ('UP').
+  const regionOrigins = new Set<string>(regionOriginsFor(user.preferred_region));
 
   const scored = rows.map((row) => {
     let score = row.similarity;
 
-    // Region boost — onboarding-v2 values ('south-indian','any',…) never match
-    // region_origin, so the boost simply doesn't fire for them (no filtering).
-    if (user.preferred_region && row.region_origin === user.preferred_region) score += 0.1;
+    // Region boost — bucket → region_origin list; 'any'/null = no boost.
+    if (regionOrigins.has(row.region_origin)) score += 0.1;
     if (row.spice_level === user.spice_preference) score += 0.05;
     if (recentIds.has(row.id)) score -= 0.2;
 
@@ -281,19 +367,22 @@ export async function searchRecipes(
   const top3 = scored.slice(0, 3).map((s) => rowToRecipe(s.row));
 
   if (top3.length === 0) {
-    return await emptyStateFallback(supabase);
+    return await emptyStateFallback(supabase, opts.guest ? ALL_DIETS : dietAllowList(user.diet_type));
   }
 
   return { recipes: top3, isEmptyStateFallback: false, triggerCase2: false };
 }
 
 async function emptyStateFallback(
-  supabase: ReturnType<typeof createServerClient>,
+  supabase: SupabaseServer,
+  diets: RecipeDietValue[],
 ): Promise<RecipeSearchResult> {
   const { data } = await supabase
     .from('recipes')
     .select('*')
     .eq('source', 'curated')
+    .eq('reported_count', 0)
+    .in('diet_type', diets)
     .order('cooked_count', { ascending: false })
     .limit(5);
 

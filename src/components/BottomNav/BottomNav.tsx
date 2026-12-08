@@ -3,48 +3,23 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { haptic } from '@/lib/haptics';
+import Icon, { type IconName } from '@/components/editorial/Icon';
 
-function HomeIcon({ color, active }: { color: string; active: boolean }) {
-  return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill={active ? color : 'none'} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3 10.5 12 3l9 7.5" />
-      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" fill={active ? color : 'none'} />
-    </svg>
-  );
-}
+type NavItem = {
+  href: string;
+  icon: IconName;
+  label: string;
+  /** Accessible name — starts with the visible label so voice control matches. */
+  aria: string;
+  /** Fill for the active state (filled icon = "you are here"). */
+  activeFill: (color: string) => string;
+};
 
-function SearchIcon({ color }: { color: string; active: boolean }) {
-  return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" aria-hidden>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.8-3.8" />
-    </svg>
-  );
-}
-
-function CameraIcon({ color, active }: { color: string; active: boolean }) {
-  return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill={active ? 'color-mix(in srgb, var(--hero) 16%, transparent)' : 'none'} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M4 8h2.5l1.5-2.5h8L17.5 8H20a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
-      <circle cx="12" cy="14" r="3.5" />
-    </svg>
-  );
-}
-
-function ProfileIcon({ color, active }: { color: string; active: boolean }) {
-  return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill={active ? color : 'none'} stroke={color} strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <circle cx="12" cy="8" r="4" fill={active ? color : 'none'} />
-      <path d="M4.5 20.5c1.5-3.5 4.2-5 7.5-5s6 1.5 7.5 5" />
-    </svg>
-  );
-}
-
-const ITEMS = [
-  { href: '/home', Icon: HomeIcon, label: 'Ghar', aria: 'Home' },
-  { href: '/search', Icon: SearchIcon, label: 'Khoj', aria: 'Recipe search' },
-  { href: '/fridge', Icon: CameraIcon, label: 'Scan', aria: 'Fridge scan' },
-  { href: '/profile', Icon: ProfileIcon, label: 'Aap', aria: 'Profile' },
+const ITEMS: NavItem[] = [
+  { href: '/home', icon: 'home', label: 'Ghar', aria: 'Ghar', activeFill: (c) => c },
+  { href: '/search', icon: 'search', label: 'Khoj', aria: 'Khoj — recipe dhoondhein', activeFill: () => 'none' },
+  { href: '/fridge', icon: 'camera', label: 'Scan', aria: 'Scan — fridge ki photo', activeFill: () => 'color-mix(in srgb, var(--hero) 16%, transparent)' },
+  { href: '/profile', icon: 'profile', label: 'Aap', aria: 'Aap — aapki profile', activeFill: (c) => c },
 ];
 
 export default function BottomNav() {
@@ -54,7 +29,7 @@ export default function BottomNav() {
 
   return (
     <nav
-      aria-label="Primary navigation"
+      aria-label="Mukhya navigation"
       className="fixed bottom-0 left-0 right-0 z-30 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-2"
       style={{ background: 'linear-gradient(to top, var(--cream) 70%, color-mix(in srgb, var(--cream) 76%, transparent))' }}
     >
@@ -104,7 +79,7 @@ export default function BottomNav() {
                   transitionTimingFunction: 'cubic-bezier(.22,1,.36,1)',
                 }}
               >
-                <item.Icon color={color} active={active} />
+                <Icon name={item.icon} size={23} color={color} sw={active ? 2 : 1.9} fill={active ? item.activeFill(color) : 'none'} />
               </span>
               <span className="text-[11px] font-semibold tracking-[-0.01em] transition-colors" style={{ color }}>
                 {item.label}

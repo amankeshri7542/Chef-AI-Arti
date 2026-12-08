@@ -1,3 +1,4 @@
+import { tierOf } from '@/lib/subscription'
 import { auth } from '@clerk/nextjs/server'
 import { createServerClient } from '@/lib/supabase'
 import RecipeDetailClient from './RecipeDetailClient'
@@ -24,9 +25,9 @@ export default async function RecipeDetailPage({ params }: Props) {
       <div className="flex min-h-screen items-center justify-center flex-col gap-3 text-center px-6">
         <span className="text-4xl">🙁</span>
         <p className="text-[16px] font-semibold text-[#1A1A1A]">Yeh recipe nahi mili</p>
-        <p className="text-[13px] text-[#806244]">Shayad delete ho gayi. Ghar wapas jaao.</p>
+        <p className="text-[13px] text-[#806244]">Shayad delete ho gayi. Ghar wapas jaayein.</p>
         <a href="/home" className="mt-2 rounded-xl bg-[#E8640C] px-6 py-3 text-white text-[14px] font-semibold">
-          Ghar jaao →
+          Ghar jaayein →
         </a>
       </div>
     )
@@ -38,10 +39,11 @@ export default async function RecipeDetailPage({ params }: Props) {
   if (userId) {
     const { data } = await supabase
       .from('users')
-      .select('id, family_size, subscription_status, preferred_unit, is_vrat_mode')
+      .select('id, family_size, subscription_status, subscription_ends_at, preferred_unit, is_vrat_mode')
       .eq('clerk_user_id', userId)
       .single()
-    user = data
+    // Expired subscriptions read as free everywhere downstream.
+    user = data ? { ...data, subscription_status: tierOf(data) } : null
 
     if (user) {
       const { data: history } = await supabase

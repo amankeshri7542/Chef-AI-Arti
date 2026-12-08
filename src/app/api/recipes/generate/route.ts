@@ -2,10 +2,10 @@ import { auth } from '@clerk/nextjs/server';
 import * as Sentry from '@sentry/nextjs';
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
-import { checkRateLimit } from '@/lib/redis';
+import { checkRateLimit, refundRateLimit } from '@/lib/redis';
+import { tierOf } from '@/lib/subscription';
 import { generateRecipeViaYouTube } from '@/lib/generate-recipe';
 import { buildSegmentContext, makeSegmentKey } from '@/lib/personalization';
-import type { SubscriptionStatus } from '@/types/index';
 
 export async function POST(req: NextRequest) {
   // 1. Auth — Clerk string id
@@ -19,11 +19,12 @@ export async function POST(req: NextRequest) {
   // 2. Resolve internal user (UUID + tier + segment fields)
   const { data: user } = await supabase
     .from('users')
-    .select('id, subscription_status, family_size, diet_type, preferred_region, spice_preference')
+    .select('id, subscription_status, subscription_ends_at, family_size, diet_type, preferred_region, spice_preference')
     .eq('clerk_user_id', userId)
     .single<{
       id: string;
-      subscription_status: SubscriptionStatus;
+      subscription_status: string | null;
+      subscription_ends_at: string | null;
       family_size: number | null;
       diet_type: string | null;
       preferred_region: string | null;
@@ -63,6 +64,9 @@ export async function POST(req: NextRequest) {
   // Matches on dish name AND segment_key so north-Indian-veg "Masala Dosa" and
   // south-Indian-veg "Masala Dosa" get separate, segment-appropriate generations.
   // Old rows (segment_key IS NULL) are never matched — they lack segment context.
+  // Only reuse rows that are still healthy: status 'pending' (or 'promoted' —
+  // the pending page redirects those to the canonical recipe) and never
+  // reported. A rejected or reported generation must not be served again.
   const dishName = query?.trim();
   if (dishName) {
     const cutoff30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -71,6 +75,8 @@ export async function POST(req: NextRequest) {
       .select('id, generated_recipe, shown_to_user_ids')
       .ilike('generated_recipe->>name_hinglish', dishName)
       .eq('segment_key', segmentKey)
+      .in('status', ['pending', 'promoted'])
+      .eq('reported_count', 0)
       .gte('created_at', cutoff30d)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -102,7 +108,7 @@ export async function POST(req: NextRequest) {
   // after the first looked identical. The rate limit below now governs volume.)
 
   // 5. Rate limit (atomically increments — call exactly once)
-  const allowed = await checkRateLimit(userId, 'ai-gen', user.subscription_status);
+  const allowed = await checkRateLimit(userId, 'ai-gen', tierOf(user));
   if (!allowed) {
     return NextResponse.json(
       { error: 'Aaj ki recipe generation limit ho gayi' },
@@ -123,6 +129,8 @@ export async function POST(req: NextRequest) {
     }));
   } catch (err) {
     Sentry.captureException(err);
+    // Generation itself failed — give the ai-gen quota back.
+    await refundRateLimit(userId, 'ai-gen');
     return NextResponse.json(
       { error: 'Arti abhi soch nahi paa rahi, thodi der mein try karein' },
       { status: 500 },
@@ -148,6 +156,8 @@ export async function POST(req: NextRequest) {
     .single<{ id: string }>();
 
   if (insertErr || !inserted) {
+    // She got nothing back — don't charge the quota for our save failure.
+    await refundRateLimit(userId, 'ai-gen');
     return NextResponse.json(
       { error: 'Arti abhi soch nahi paa rahi, thodi der mein try karein' },
       { status: 500 },

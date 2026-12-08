@@ -45,7 +45,7 @@ jobs:
             BASE_SHA="HEAD^"
           fi
 
-          mapfile -t FILES < <(git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- '*.ts' '*.tsx')
+          mapfile -t FILES < <(git diff --name-only --diff-filter=d "$BASE_SHA" "$GITHUB_SHA" -- '*.ts' '*.tsx')
           if [ "${#FILES[@]}" -eq 0 ]; then
             echo "No changed TypeScript files to lint."
             exit 0

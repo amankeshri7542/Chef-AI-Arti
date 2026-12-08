@@ -1,11 +1,14 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+import { clerkEnabled } from '@/lib/clerk-enabled';
 
 const isPublicPage = createRouteMatcher([
   '/',
   '/home',
   '/recipe/(.*)',
   '/search',
+  // Kirana list lives in localStorage — no account needed.
+  '/kirana',
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/sso-callback(.*)',
@@ -32,7 +35,7 @@ const isPublicApi = createRouteMatcher([
   '/workbox-(.*)',
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
+const withClerk = clerkMiddleware(async (auth, req) => {
   const { userId } = await auth();
 
   // Admin panel + admin APIs — bypass Clerk entirely (cookie auth inside),
@@ -69,6 +72,18 @@ export default clerkMiddleware(async (auth, req) => {
 
   return NextResponse.next();
 });
+
+// Non-production build with no Clerk key: only the Clerk-free screens work,
+// so send everything else to the playground. Never active in production.
+export default function proxy(req: NextRequest, ev: NextFetchEvent) {
+  if (clerkEnabled) return withClerk(req, ev);
+  const p = req.nextUrl.pathname;
+  if (p.startsWith('/playground') || p === '/kirana') return NextResponse.next();
+  if (p.startsWith('/api/')) {
+    return NextResponse.json({ error: 'Login karein pehle' }, { status: 401 });
+  }
+  return NextResponse.redirect(new URL('/playground', req.url));
+}
 
 export const config = {
   matcher: [

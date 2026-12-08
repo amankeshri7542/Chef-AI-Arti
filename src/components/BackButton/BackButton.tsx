@@ -1,6 +1,7 @@
 'use client';
 
 import { useBackNavigation } from '@/hooks/useBackNavigation';
+import Icon from '@/components/editorial/Icon';
 
 interface BackButtonProps {
   fallback?: string;
@@ -22,11 +23,10 @@ export default function BackButton({
     <button
       type="button"
       onClick={handleClick}
-      aria-label={variant === 'arrow' ? 'Wapas jao' : 'Band karo'}
-      className={`flex h-12 w-12 items-center justify-center rounded-full text-[18px] transition-opacity active:opacity-70 ${className}`}
-      style={{ minHeight: 48, minWidth: 48 }}
+      aria-label={variant === 'arrow' ? 'Wapas jaayein' : 'Band karein'}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-opacity active:opacity-70 ${className}`}
     >
-      {variant === 'arrow' ? '←' : '✕'}
+      <Icon name={variant === 'arrow' ? 'back' : 'close'} size={20} sw={2.2} />
     </button>
   );
 }

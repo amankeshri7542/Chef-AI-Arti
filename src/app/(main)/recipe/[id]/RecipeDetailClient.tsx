@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
-import { speakText, stopSpeaking } from '@/lib/tts';
+import { useState, useRef, useEffect, useMemo, type ReactNode } from 'react';
+import { stopSpeaking } from '@/lib/tts';
 import { useRouter } from 'next/navigation';
 import { Recipe, Ingredient, UnitPreference, SubscriptionStatus } from '@/types/index';
 import { scaleIngredients, shouldShowScalingWarning } from '@/lib/portion';
 import { getIngredientEmoji } from '@/lib/emoji';
 import Icon, { type IconName } from '@/components/editorial/Icon';
+import { spiceLabel, regionLabel, vibeLabel } from '@/lib/labels';
+import { displayMinutes } from '@/lib/recipe-time';
 import DishImage from '@/components/editorial/DishArt';
 import { SectionHead, Divider } from '@/components/editorial/SectionHead';
 import PortionSelector from '@/components/PortionSelector/PortionSelector';
@@ -22,6 +24,14 @@ import YouTubeEmbed from '@/components/YouTubeEmbed/YouTubeEmbed';
 import PostCookSuggestions from '@/components/PostCookSuggestions/PostCookSuggestions';
 import { toast } from '@/lib/toast';
 import { haptic } from '@/lib/haptics';
+import AddToKirana from '@/components/AddToKirana/AddToKirana';
+import CookingMode, {
+  useSamagriChecks,
+  samagriKey,
+  type CookIngredient,
+  type CookCloseReason,
+  type CookFinishStatus,
+} from '@/components/CookingMode';
 
 interface UserProps {
   family_size: number;
@@ -85,12 +95,14 @@ export default function RecipeDetailClient({
   const [nutritionOpen, setNutritionOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
 
-  // Inline cooking mode (steps highlighted in place)
-  const [cookingActive, setCookingActive] = useState(false);
-  const [activeStep, setActiveStep] = useState(0);
-  const [stepSpeaking, setStepSpeaking] = useState(false);
-  const stepsRef = useRef<HTMLDivElement>(null);
-  const activeStepRef = useRef<HTMLDivElement>(null);
+  // Full-screen Cook Mode (one step per screen — see components/CookingMode)
+  const [cookOpen, setCookOpen] = useState(false);
+  const cookedSectionRef = useRef<HTMLDivElement>(null);
+  // Shared in-flight "cooked" POST — the button and Cook Mode never double-post.
+  const cookedReqRef = useRef<Promise<boolean> | null>(null);
+
+  // Samagri tick-list — shared with Cook Mode's sheet (localStorage, 12h)
+  const { checked: samagriChecked, toggle: toggleSamagri, reset: resetSamagri } = useSamagriChecks(recipe.id);
 
   // Always open the recipe from the top
   useEffect(() => {
@@ -129,31 +141,16 @@ export default function RecipeDetailClient({
       .catch(() => {});
   }, [recipe.id, isAuthenticated]);
 
-  // Scroll active step into view while cooking
+  // Read-aloud must never outlive the page: stop it when the user navigates
+  // away (unmount) or the tab is hidden/closed (pagehide — bfcache, PWA swipe).
   useEffect(() => {
-    if (cookingActive && activeStepRef.current) {
-      activeStepRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [cookingActive, activeStep]);
-
-  // Stop step TTS when leaving cooking or changing step
-  useEffect(() => {
-    setStepSpeaking(false);
-    stopSpeaking();
-  }, [activeStep, cookingActive]);
-
-  const speakStep = useCallback((text: string) => {
-    if (stepSpeaking) {
+    const stop = () => stopSpeaking();
+    window.addEventListener('pagehide', stop);
+    return () => {
+      window.removeEventListener('pagehide', stop);
       stopSpeaking();
-      setStepSpeaking(false);
-      return;
-    }
-    speakText(text, {
-      onend: () => setStepSpeaking(false),
-      onerror: () => setStepSpeaking(false),
-    });
-    setStepSpeaking(true);
-  }, [stepSpeaking]);
+    };
+  }, []);
 
   async function handleSaveToggle() {
     if (!isAuthenticated) {
@@ -204,58 +201,96 @@ export default function RecipeDetailClient({
     }
   }
 
-  const scaledIngredients = scaleIngredients(recipe.ingredients, recipe.base_family_size, portionSize);
+  const scaledIngredients = useMemo(
+    () => scaleIngredients(recipe.ingredients, recipe.base_family_size, portionSize),
+    [recipe.ingredients, recipe.base_family_size, portionSize],
+  );
+
+  // Cook Mode gets the exact quantities this page shows (scaled + unit picked).
+  const cookIngredients = useMemo<CookIngredient[]>(
+    () =>
+      scaledIngredients.map((ing) => ({
+        name: ing.name,
+        prep: ing.prep,
+        qty: unitPreference === 'metric' ? ing.qty_metric : ing.qty_desi,
+      })),
+    [scaledIngredients, unitPreference],
+  );
+  const samagriReady = scaledIngredients.reduce(
+    (n, ing, i) => n + (samagriChecked.has(samagriKey(i, ing.name)) ? 1 : 0),
+    0,
+  );
 
   function showLoginPrompt(feature: string) {
     setLoginPromptFeature(feature);
     setLoginPromptOpen(true);
   }
 
+  /** POST the cook once; resolves true on success. No UI of its own. */
+  function postCooked(): Promise<boolean> {
+    if (cookedReqRef.current) return cookedReqRef.current;
+    setCookedLoading(true);
+    const req = (async () => {
+      try {
+        const res = await fetch(`/api/recipes/${recipe.id}/cooked`, { method: 'POST' });
+        if (!res.ok) throw new Error(`cooked ${res.status}`);
+        setCooked(true);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        setCookedLoading(false);
+        cookedReqRef.current = null;
+      }
+    })();
+    cookedReqRef.current = req;
+    return req;
+  }
+
+  // Page "Bana liya!" button — reports its own result via haptic + toast.
   async function handleCooked() {
     if (!isAuthenticated) {
       showLoginPrompt('Bana liya mark karne');
       return;
     }
     if (cooked || cookedLoading) return;
-    setCookedLoading(true);
-    await fetch(`/api/recipes/${recipe.id}/cooked`, { method: 'POST' });
-    setCookedLoading(false);
-    setCooked(true);
-    haptic('success');
-  }
-
-  function startCooking() {
-    haptic('tap');
-    setActiveStep(0);
-    setCookingActive(true);
-  }
-
-  function goNextStep() {
-    if (activeStep < recipe.steps.length - 1) {
-      haptic('tap');
-      setActiveStep(activeStep + 1);
-    } else {
-      // Finished — close inline cooking, fire existing "Bana liya!" flow
+    if (await postCooked()) {
       haptic('success');
-      setCookingActive(false);
-      handleCooked();
+    } else {
+      haptic('warning');
+      toast.error('Abhi save nahi ho paaya — thodi der mein "Bana liya!" dobara dabaiye.', 4500);
     }
   }
 
-  function goPrevStep() {
-    if (activeStep > 0) {
-      haptic('tap');
-      setActiveStep(activeStep - 1);
+  // Cook Mode's "Bana liya!" — its celebration shows the result (retry / login
+  // variant), so no toast or login sheet here: nothing stacks over the overlay.
+  async function handleCookFinish(): Promise<CookFinishStatus> {
+    if (!isAuthenticated) return 'guest';
+    if (cooked) return 'saved';
+    return (await postCooked()) ? 'saved' : 'failed';
+  }
+
+  function openCookMode() {
+    haptic('tap');
+    setCookOpen(true);
+  }
+
+  function handleCookClose(reason: CookCloseReason) {
+    setCookOpen(false);
+    if (reason === 'login') {
+      // Cook Mode is closing first, so the login sheet never sits under/over it.
+      showLoginPrompt('Bana liya save karne');
+      return;
+    }
+    if (reason === 'finished') {
+      // Land on the rating / post-cook suggestions block
+      window.setTimeout(() => {
+        cookedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
     }
   }
 
-  const totalMinutes = recipe.prep_time_minutes + recipe.cook_time_minutes;
-  const totalSteps = recipe.steps.length;
-  const cookProgress = ((activeStep + 1) / Math.max(totalSteps, 1)) * 100;
-
-  const REGION_LABEL: Record<string, string> = {
-    'pan-north-indian': 'North India',
-  };
+  const totalMinutes = displayMinutes(recipe);
 
   return (
     <div className="min-h-screen pb-32" style={{ background: 'var(--cream)' }}>
@@ -285,7 +320,7 @@ export default function RecipeDetailClient({
         <button
           type="button"
           onClick={() => router.back()}
-          aria-label="Wapas jao"
+          aria-label="Wapas jaayein"
           className="tap-spring absolute left-3 top-3 flex items-center justify-center rounded-full"
           style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}
         >
@@ -296,7 +331,7 @@ export default function RecipeDetailClient({
         <button
           type="button"
           onClick={handleSaveToggle}
-          aria-label={isSaved ? 'Save hata do' : 'Recipe save karo'}
+          aria-label={isSaved ? 'Save hatayein' : 'Recipe save karein'}
           className="tap-spring absolute right-3 top-3 flex items-center justify-center rounded-full"
           style={{ background: 'rgba(44,24,16,0.45)', backdropFilter: 'blur(6px)', height: 48, width: 48, zIndex: 3 }}
         >
@@ -311,7 +346,7 @@ export default function RecipeDetailClient({
             <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
               {recipe.vibes.slice(0, 3).map((vibe) => (
                 <span key={vibe} style={{ background: 'rgba(255,248,240,0.92)', color: 'var(--hero-dk)', fontSize: 11.5, fontWeight: 600, padding: '4px 10px', borderRadius: 99 }}>
-                  {vibe}
+                  {vibeLabel(vibe)}
                 </span>
               ))}
             </div>
@@ -329,10 +364,10 @@ export default function RecipeDetailClient({
       <div className="no-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '14px 18px 0' }}>
         <RPill icon="clock">{totalMinutes} min</RPill>
         <RPill icon="users">{portionSize} log</RPill>
-        <RPill icon="chili">{recipe.spice_level}</RPill>
-        <RPill icon="wheat">{REGION_LABEL[recipe.region_origin] ?? recipe.region_origin}</RPill>
+        <RPill icon="chili">{spiceLabel(recipe.spice_level)}</RPill>
+        <RPill icon="wheat">{regionLabel(recipe.region_origin) || 'Ghar ka khana'}</RPill>
         {ratingCount >= 3 && <RPill icon="star">{avgRating.toFixed(1)}</RPill>}
-        {recipe.soak_required && <RPill icon="clock">Raat bhar bhigao</RPill>}
+        {recipe.soak_required && <RPill icon="clock">Raat bhar bhigoyein</RPill>}
       </div>
 
       <div className="flex flex-col gap-4 px-[18px] py-4">
@@ -346,16 +381,16 @@ export default function RecipeDetailClient({
           <StarRatingDisplay avg_rating={avgRating} rating_count={ratingCount} size="md" />
         )}
 
-        {/* Banana Shuru Karein CTA */}
-        {!cookingActive && (
-          <button type="button" onClick={startCooking} className="r-cta tap-spring">
-            <Icon name="flame" size={20} color="#fff" /> Banana Shuru Karein
+        {/* Cook Mode entry */}
+        {recipe.steps.length > 0 && (
+          <button type="button" onClick={openCookMode} className="r-cta tap-spring" aria-haspopup="dialog">
+            <Icon name="flame" size={20} color="#fff" /> Cooking shuru karein
           </button>
         )}
 
         {/* Portion selector + actions */}
         <div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <PortionSelector
               baseSize={recipe.base_family_size}
               currentSize={portionSize}
@@ -363,7 +398,7 @@ export default function RecipeDetailClient({
               subscriptionStatus={subscriptionStatus}
               onUpgradeClick={() => setUpgradeOpen(true)}
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <TTSButton text={ttsText(recipe, scaledIngredients, portionSize)} />
               <WhatsAppShare
                 recipeName={recipe.name_hinglish}
@@ -377,7 +412,7 @@ export default function RecipeDetailClient({
             <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-[#FFF7ED] px-3 py-2" style={{ border: '1px solid #FBC08A' }}>
               <span className="text-[13px] leading-none">⚠️</span>
               <p className="text-[13px] leading-snug" style={{ color: 'var(--muted)' }}>
-                Namak thoda-thoda milao — ek baar mein mat daal dena.
+                Namak thoda-thoda milaiye — ek baar mein mat daaliye.
               </p>
             </div>
           )}
@@ -385,140 +420,123 @@ export default function RecipeDetailClient({
 
         <Divider />
 
-        {/* Ingredients — 2-col emoji cards */}
+        {/* Ingredients — 2-col emoji cards, tap to tick (shared with Cook Mode) */}
         <section>
-          <SectionHead over="Samagri" title="Kya kya chahiye" style={{ marginBottom: 14 }} />
-          <div className="grid grid-cols-2 gap-3">
-            {scaledIngredients.map((ing, i) => (
-              <div
-                key={`${ing.name}-${i}`}
-                className="card-entry r-card flex flex-col items-center text-center"
-                style={{
-                  padding: 14,
-                  animationDelay: `${i * 40}ms`,
+          <SectionHead over="Samagri" title="Kya kya chahiye" style={{ marginBottom: 6 }} />
+          <div className="mb-3 flex min-h-[48px] items-center justify-between gap-3">
+            <p className="text-[13px]" style={{ color: 'var(--muted)' }} aria-live="polite">
+              {samagriReady > 0
+                ? `${samagriReady} / ${scaledIngredients.length} taiyaar`
+                : 'Jo saamaan nikaal liya, us par tap karke tick karein'}
+            </p>
+            {samagriReady > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('tap');
+                  resetSamagri();
                 }}
+                className="tap-spring flex-shrink-0 rounded-full px-3 text-[13px] font-semibold"
+                style={{ minHeight: 48, color: 'var(--hero-dk)' }}
               >
-                <span className="leading-none" style={{ fontSize: 28 }}>
-                  {getIngredientEmoji(ing.name)}
-                </span>
-                <p className="mt-1.5 w-full break-words font-bold leading-tight" style={{ fontSize: 14, color: 'var(--text)' }}>
-                  {ing.name}
-                  {ing.prep ? ` (${ing.prep})` : ''}
-                </p>
-                <p className="mt-0.5 w-full break-words font-semibold" style={{ fontSize: 14, color: 'var(--saffron-dk)' }}>
-                  {unitPreference === 'metric' ? ing.qty_metric : ing.qty_desi}
-                </p>
-              </div>
-            ))}
+                Saaf karein
+              </button>
+            )}
           </div>
-        </section>
-
-        {/* Steps — Vidhi */}
-        <section ref={stepsRef}>
-          <SectionHead over="Vidhi" title="Kaise banayein" style={{ marginBottom: 14 }} />
-
-          {/* Progress bar while cooking */}
-          {cookingActive && (
-            <div className="mb-3 h-[3px] w-full overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{ width: `${cookProgress}%`, background: 'var(--saffron)' }}
-              />
-            </div>
-          )}
-
-          <div className="flex flex-col" style={{ gap: 10 }}>
-            {recipe.steps.map((step, idx) => {
-              const isActive = cookingActive && idx === activeStep;
-              const isDone = cookingActive && idx < activeStep;
-              const isFuture = cookingActive && idx > activeStep;
+          <div className="grid grid-cols-2 gap-3">
+            {scaledIngredients.map((ing, i) => {
+              const key = samagriKey(i, ing.name);
+              const ticked = samagriChecked.has(key);
+              const qty = unitPreference === 'metric' ? ing.qty_metric : ing.qty_desi;
               return (
-                <div key={step.step} ref={isActive ? activeStepRef : undefined}>
-                  <div
-                    className="flex gap-3 rounded-xl bg-white p-3 transition-all duration-300"
+                <button
+                  key={`${ing.name}-${i}`}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={ticked}
+                  aria-label={`${ing.name}${ing.prep ? ` (${ing.prep})` : ''}, ${qty}${ticked ? ', taiyaar' : ''}`}
+                  onClick={() => {
+                    haptic('tap');
+                    toggleSamagri(key);
+                  }}
+                  className="card-entry r-card relative flex flex-col items-center text-center transition-colors duration-200"
+                  style={{
+                    padding: 14,
+                    minHeight: 48,
+                    animationDelay: `${i * 40}ms`,
+                    background: ticked ? 'var(--green-lt)' : undefined,
+                    borderColor: ticked ? '#9CC2AD' : undefined,
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute flex items-center justify-center rounded-full transition-colors duration-200"
                     style={{
-                      borderLeft: isActive ? '4px solid var(--saffron)' : '3px solid var(--border)',
-                      background: isActive ? '#FFF0E6' : '#FFFFFF',
-                      opacity: isDone ? 0.6 : isFuture ? 0.4 : 1,
+                      top: 8,
+                      right: 8,
+                      width: 22,
+                      height: 22,
+                      border: ticked ? 'none' : '1.5px solid #C9B29A',
+                      background: ticked ? 'var(--green)' : 'transparent',
                     }}
                   >
-                    <div
-                      className="flex flex-shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white"
-                      style={{
-                        height: 28,
-                        width: 28,
-                        background: isDone ? 'var(--green)' : 'var(--saffron)',
-                      }}
-                    >
-                      {isDone ? '✓' : step.step}
-                    </div>
-                    <div className="flex-1 pt-0.5">
-                      <p style={{ fontSize: 15, lineHeight: 1.6, color: 'var(--text)' }}>{step.instruction}</p>
-                      <div className="mt-1 flex items-center gap-2">
-                        {step.time_minutes > 0 && (
-                          <span className="r-pill" style={{ height: 26, padding: '0 10px', fontSize: 12 }}>
-                            <Icon name="clock" size={12} color="var(--hero-dk)" /> {step.time_minutes} min
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {isActive && (
-                      <button
-                        type="button"
-                        onClick={() => speakStep(step.instruction)}
-                        aria-label={stepSpeaking ? 'Awaaz band karo' : 'Step suno'}
-                        className="tap-spring flex flex-shrink-0 items-center justify-center self-start rounded-full"
-                        style={{ height: 48, width: 48, background: stepSpeaking ? 'var(--hero)' : 'var(--hero-lt)' }}
-                      >
-                        <Icon name="speaker" size={20} color={stepSpeaking ? '#fff' : 'var(--hero-dk)'} />
-                      </button>
-                    )}
-                  </div>
+                    {ticked && <Icon name="check" size={14} color="#fff" sw={2.6} />}
+                  </span>
+                  <span className="leading-none" style={{ fontSize: 28 }} aria-hidden="true">
+                    {getIngredientEmoji(ing.name)}
+                  </span>
+                  <span className="mt-1.5 w-full break-words font-bold leading-tight" style={{ fontSize: 14, color: 'var(--text)' }}>
+                    {ing.name}
+                    {ing.prep ? ` (${ing.prep})` : ''}
+                  </span>
+                  <span
+                    className="mt-0.5 w-full break-words font-semibold"
+                    style={{ fontSize: 14, color: ticked ? 'var(--green)' : 'var(--saffron-dk)' }}
+                  >
+                    {qty}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <AddToKirana recipeName={recipe.name_hinglish} ingredients={cookIngredients} className="mt-3" />
+        </section>
 
-                  {/* Inline cooking nav — below the active step */}
-                  {isActive && (
-                    <div className="animate-fade-in-up mt-2.5">
-                      <p className="mb-2 text-center text-[13px] font-medium" style={{ color: 'var(--muted)' }}>
-                        {activeStep + 1} / {totalSteps} step
-                      </p>
-                      <div className="flex gap-3">
-                        <button
-                          type="button"
-                          onClick={goPrevStep}
-                          disabled={activeStep === 0}
-                          className="tap-spring flex flex-1 items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold disabled:opacity-30"
-                          style={{ height: 48, background: '#FFFFFF', border: '2px solid var(--hero)', color: 'var(--hero-dk)' }}
-                        >
-                          <Icon name="back" size={17} color="var(--hero-dk)" /> Pichla
-                        </button>
-                        <button
-                          type="button"
-                          onClick={goNextStep}
-                          className="tap-spring flex flex-1 items-center justify-center gap-1.5 rounded-xl text-[14px] font-bold text-white"
-                          style={{ height: 48, background: 'var(--hero)' }}
-                        >
-                          {activeStep === totalSteps - 1 ? (
-                            'Ho Gaya! 🎉'
-                          ) : (
-                            <>
-                              Agla <span style={{ transform: 'rotate(180deg)', display: 'inline-flex' }}><Icon name="back" size={17} color="#fff" /></span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setCookingActive(false)}
-                        className="mt-2 w-full text-center text-[13px] underline"
-                        style={{ color: 'var(--muted)', minHeight: 48 }}
-                      >
-                        Cooking band karo
-                      </button>
+        {/* Steps — Vidhi (static, readable list for browsing; cooking happens in Cook Mode) */}
+        <section>
+          <SectionHead
+            over="Vidhi"
+            title="Kaise banayein"
+            action={recipe.steps.length > 0 ? 'Ek-ek step dekhein' : undefined}
+            onAction={openCookMode}
+            style={{ marginBottom: 14 }}
+          />
+
+          <div className="flex flex-col" style={{ gap: 10 }}>
+            {recipe.steps.map((step, idx) => (
+              <div
+                key={`${step.step}-${idx}`}
+                className="flex gap-3 rounded-xl bg-white p-3"
+                style={{ borderLeft: '3px solid var(--border)' }}
+              >
+                <div
+                  className="flex flex-shrink-0 items-center justify-center rounded-full text-[13px] font-bold text-white"
+                  style={{ height: 28, width: 28, background: 'var(--saffron-dk)' }}
+                >
+                  {step.step}
+                </div>
+                <div className="flex-1 pt-0.5">
+                  <p style={{ fontSize: 15, lineHeight: 1.6, color: 'var(--text)' }}>{step.instruction}</p>
+                  {step.time_minutes > 0 && (
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="r-pill" style={{ height: 26, padding: '0 10px', fontSize: 12 }}>
+                        <Icon name="clock" size={12} color="var(--hero-dk)" /> {step.time_minutes} min
+                      </span>
                     </div>
                   )}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         </section>
 
@@ -578,12 +596,15 @@ export default function RecipeDetailClient({
             className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-[13px] font-semibold"
             style={{ background: '#FFF0E6', border: '1px solid var(--border)', minHeight: 48, color: 'var(--text)' }}
           >
-            <span>📸 Community Photos</span>
+            <span className="flex items-center gap-2">
+              <Icon name="gallery" size={18} />
+              Sabki photos
+            </span>
             <span
               className="transition-transform duration-200"
-              style={{ color: 'var(--muted)', transform: photosOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              style={{ color: 'var(--muted)', transform: photosOpen ? 'rotate(-90deg)' : 'rotate(-180deg)' }}
             >
-              ▾
+              <Icon name="back" size={16} />
             </span>
           </button>
           <div
@@ -597,6 +618,7 @@ export default function RecipeDetailClient({
         </div>
 
         {/* Bana liya button */}
+        <div ref={cookedSectionRef} style={{ scrollMarginTop: 80 }} />
         <button
           type="button"
           onClick={handleCooked}
@@ -604,7 +626,14 @@ export default function RecipeDetailClient({
           className="tap-spring flex h-14 w-full items-center justify-center rounded-2xl text-[16px] font-bold text-white transition-opacity disabled:opacity-60"
           style={{ background: cooked ? '#16A34A' : 'linear-gradient(160deg, #E8640C, #BF4E06)' }}
         >
-          {cookedLoading ? 'Save ho raha hai...' : cooked ? '✅ Bana liya! Shukriya!' : '✅ Bana liya!'}
+          {cookedLoading ? (
+            'Save ho raha hai…'
+          ) : (
+            <span className="flex items-center gap-2">
+              <Icon name="check" size={20} />
+              {cooked ? 'Bana liya! Shukriya' : 'Bana liya!'}
+            </span>
+          )}
         </button>
 
         {/* Rating section — after cooking now OR on revisit if cooked before */}
@@ -613,7 +642,7 @@ export default function RecipeDetailClient({
             {!ratingSubmitted ? (
               <>
                 <p className="mb-2 text-[13px] font-medium" style={{ color: 'var(--saffron-dk)' }}>
-                  Kaise bana? Rating do! ⭐
+                  Kaisa bana? Rating dein
                 </p>
                 <StarRatingInteractive
                   value={userRating}
@@ -634,7 +663,7 @@ export default function RecipeDetailClient({
                     size="sm"
                     disabled={ratingLoading}
                   />
-                  <span className="text-[12px]" style={{ color: 'var(--muted)' }}>Rating badal sakte ho</span>
+                  <span className="text-[12px]" style={{ color: 'var(--muted)' }}>Rating badal sakte hain</span>
                 </div>
               </>
             )}
@@ -655,12 +684,25 @@ export default function RecipeDetailClient({
           type="button"
           onClick={() => showLoginPrompt('Chat')}
           className="fixed bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full shadow-lg"
-          style={{ background: '#E8640C' }}
-          aria-label="Chat kholo"
+          style={{ background: 'var(--saffron)', color: '#fff' }}
+          aria-label="Arti se baat karein"
         >
-          <span className="text-2xl">💬</span>
+          <Icon name="chat" size={26} />
         </button>
       )}
+
+      {/* Full-screen Cook Mode (portals to <body>) */}
+      <CookingMode
+        open={cookOpen}
+        recipeId={recipe.id}
+        recipeName={recipe.name_hinglish}
+        steps={recipe.steps}
+        ingredients={cookIngredients}
+        servingsLabel={`${portionSize} logo ke liye`}
+        onFinish={handleCookFinish}
+        onClose={handleCookClose}
+        celebrateCta={isAuthenticated ? 'Rating dein' : 'Theek hai'}
+      />
 
       {/* Upgrade modal */}
       <UpgradeModal isOpen={upgradeOpen} onClose={() => setUpgradeOpen(false)} />

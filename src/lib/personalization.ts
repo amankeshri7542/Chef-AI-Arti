@@ -1,4 +1,104 @@
-import type { User } from '@/types/index';
+import type { User, RegionOrigin } from '@/types/index';
+
+// ─── Diet allow-list (single source of truth for every feed/search filter) ────
+
+/** Recipe diet_type values that exist on rows (curated + promoted). */
+export type RecipeDietValue = 'veg' | 'eggetarian' | 'non-veg';
+
+/**
+ * Which recipe `diet_type` rows a user with this diet may be shown.
+ *   veg / vegan / jain / unknown → ['veg']      (vegan & jain map onto veg rows;
+ *                                                finer filtering is the prompt's job)
+ *   eggetarian                  → ['veg','eggetarian']
+ *   non-veg                     → ['veg','eggetarian','non-veg']
+ * Unknown/null is treated as the safest set (veg only).
+ */
+export function dietAllowList(diet: string | null | undefined): RecipeDietValue[] {
+  switch (diet) {
+    case 'non-veg':
+      return ['veg', 'eggetarian', 'non-veg'];
+    case 'eggetarian':
+      return ['veg', 'eggetarian'];
+    default:
+      return ['veg'];
+  }
+}
+
+/** Map a user's diet onto the one recipe diet value it's closest to. */
+export function recipeDietFor(diet: string | null | undefined): RecipeDietValue {
+  if (diet === 'non-veg' || diet === 'eggetarian') return diet;
+  return 'veg';
+}
+
+/** Type guard for values that are valid on recipes.diet_type. */
+export function isRecipeDiet(v: unknown): v is RecipeDietValue {
+  return v === 'veg' || v === 'eggetarian' || v === 'non-veg';
+}
+
+// ─── Region (onboarding bucket → recipe region_origin values) ────────────────
+
+/**
+ * Onboarding/profile store broad buckets ('UP-Bihar', 'Punjab-Haryana', …) or
+ * 'any'; recipes use granular region_origin ('UP', 'Bihar', 'Punjab', …).
+ * Includes direct state slugs too, in case older rows store them.
+ */
+const REGION_ORIGINS: Record<string, RegionOrigin[]> = {
+  'UP-Bihar': ['UP', 'Bihar', 'Jharkhand'],
+  'Delhi-NCR': ['Delhi-NCR'],
+  'Punjab-Haryana': ['Punjab', 'Haryana'],
+  'Rajasthan-MP': ['Rajasthan', 'MP'],
+  'south-indian': ['south-indian'],
+  bengali: ['bengali', 'Bengal'],
+  gujarati: ['gujarati'],
+  maharashtrian: ['maharashtrian'],
+  UP: ['UP'],
+  Bihar: ['Bihar'],
+  Jharkhand: ['Jharkhand'],
+  Punjab: ['Punjab'],
+  Haryana: ['Haryana'],
+  Rajasthan: ['Rajasthan'],
+  MP: ['MP'],
+  Bengal: ['Bengal', 'bengali'],
+  Uttarakhand: ['Uttarakhand'],
+};
+
+/** Human-readable region names for prompts / YouTube queries. */
+const REGION_LABELS: Record<string, string> = {
+  'UP-Bihar': 'UP / Bihar',
+  'Punjab-Haryana': 'Punjabi / Haryanvi',
+  'Rajasthan-MP': 'Rajasthani / MP',
+  'Delhi-NCR': 'Delhi',
+  'south-indian': 'South Indian',
+  bengali: 'Bengali',
+  gujarati: 'Gujarati',
+  maharashtrian: 'Maharashtrian',
+};
+
+/**
+ * The user's region preference, or null when there is none. 'any', '',
+ * 'pan-north-indian' and null all mean "no preference" and must never be
+ * emitted into prompts, segment keys or YouTube queries.
+ */
+export function normalizeRegion(pref: string | null | undefined): string | null {
+  if (!pref) return null;
+  const v = pref.trim();
+  if (!v || v === 'any' || v === 'pan-north-indian') return null;
+  return v;
+}
+
+/** recipe.region_origin values that count as "her region" (empty = no preference). */
+export function regionOriginsFor(pref: string | null | undefined): RegionOrigin[] {
+  const r = normalizeRegion(pref);
+  if (!r) return [];
+  return REGION_ORIGINS[r] ?? [r as RegionOrigin];
+}
+
+/** Display/prompt label for a region preference, or null when none. */
+export function regionLabel(pref: string | null | undefined): string | null {
+  const r = normalizeRegion(pref);
+  if (!r) return null;
+  return REGION_LABELS[r] ?? r;
+}
 
 // ─── Segment context (shared across users in the same diet+region bucket) ─────
 
@@ -51,23 +151,26 @@ const REGION_GUIDANCE: Record<string, string[]> = {
  * Builds a compact segment-level context block for the CASE-2 extraction prompt.
  * This is shared across ALL users in the same (diet_type × preferred_region) segment —
  * do NOT include user-specific fields (family_size, cooking_skill, etc.) here.
- * Returns empty string for the default (veg, pan-north-indian, medium) segment.
+ * Always includes a Diet line (the default veg segment used to get an empty
+ * string, so the model never heard "vegetarian" and could add egg/meat).
  */
 export function buildSegmentContext(seg: SegmentInput): string {
   const lines: string[] = ['[Segment context — recipe extraction guidance]'];
 
   // Diet
-  const dietLine = DIET_RESTRICTIONS[seg.diet_type];
-  if (dietLine) lines.push(`Diet: ${dietLine}`);
+  const dietLine = DIET_RESTRICTIONS[seg.diet_type] ?? DIET_RESTRICTIONS.veg;
+  lines.push(`Diet: ${dietLine}`);
 
-  // Region
-  const region = seg.preferred_region;
-  if (region && region !== 'pan-north-indian') {
+  // Region ('any' / pan-north-indian / null → no regional guidance)
+  const region = normalizeRegion(seg.preferred_region);
+  if (region) {
     const guidance = REGION_GUIDANCE[region];
     if (guidance) {
       lines.push(...guidance);
     } else {
-      lines.push(`Regional style: ${region} — adapt techniques and spices to match this regional cooking tradition`);
+      lines.push(
+        `Regional style: ${regionLabel(region)} — adapt techniques and spices to match this regional cooking tradition`,
+      );
     }
   }
 
@@ -83,18 +186,26 @@ export function buildSegmentContext(seg: SegmentInput): string {
     'Adapt ingredients/substitutions/techniques to match this segment WITHOUT changing the dish\'s core identity or name.',
   );
 
-  // Only emit if there is meaningful content (i.e. non-default segment)
-  const hasNonDefault =
-    seg.diet_type !== 'veg' ||
-    (region && region !== 'pan-north-indian') ||
-    (seg.spice_preference && seg.spice_preference !== 'medium');
-
-  return hasNonDefault ? lines.join('\n') : '';
+  return lines.join('\n');
 }
 
-/** Canonical segment key for dedup: "diet_type|preferred_region" */
+/**
+ * Canonical segment key for dedup: "diet_type|preferred_region".
+ * No-preference regions ('any', null) all collapse to 'pan-north-indian'.
+ */
 export function makeSegmentKey(dietType: string, preferredRegion: string | null): string {
-  return `${dietType ?? 'veg'}|${preferredRegion ?? 'pan-north-indian'}`;
+  return `${dietType || 'veg'}|${normalizeRegion(preferredRegion) ?? 'pan-north-indian'}`;
+}
+
+/**
+ * Recipe diet for a pending row, from its segment_key ("diet|region").
+ * vegan/jain → veg (the recipe itself is plant-based). Unknown → null.
+ */
+export function dietFromSegmentKey(segmentKey: string | null | undefined): RecipeDietValue | null {
+  if (!segmentKey) return null;
+  const diet = segmentKey.split('|')[0];
+  if (diet === 'vegan' || diet === 'jain') return 'veg';
+  return isRecipeDiet(diet) ? diet : null;
 }
 
 const DIET_LABELS: Record<string, string> = {
@@ -162,8 +273,9 @@ export function buildPersonalizationContext(
     );
   }
 
-  if (user.preferred_region && user.preferred_region !== 'pan-north-indian') {
-    lines.push(`Region: ${user.preferred_region} cuisine preferred`);
+  const regionName = regionLabel(user.preferred_region);
+  if (regionName) {
+    lines.push(`Region: ${regionName} cuisine preferred`);
   }
 
   if (user.is_vrat_mode) {

@@ -4,8 +4,14 @@ import { createServerClient } from '@/lib/supabase';
 import { searchRecipes } from '@/lib/rag';
 import { buildHinglishQuery } from '@/lib/ingredient-map';
 import { generateRecipeViaYouTube } from '@/lib/generate-recipe';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/redis';
-import { buildPersonalizationContext, buildSegmentContext, makeSegmentKey } from '@/lib/personalization';
+import { checkRateLimit, refundRateLimit, RATE_LIMITS } from '@/lib/redis';
+import {
+  buildPersonalizationContext,
+  buildSegmentContext,
+  makeSegmentKey,
+  regionLabel,
+} from '@/lib/personalization';
+import { isPaid } from '@/lib/subscription';
 import type { User } from '@/types/index';
 
 type UserCtx = Pick<
@@ -33,7 +39,7 @@ export async function POST(request: NextRequest) {
   const { data: user } = await supabase
     .from('users')
     .select(
-      'id, diet_type, is_vrat_mode, restrictions, family_size, spice_preference, preferred_region, disliked_ingredients, time_preference, cooking_skill, kitchen_setup, subscription_status',
+      'id, diet_type, is_vrat_mode, restrictions, family_size, spice_preference, preferred_region, disliked_ingredients, time_preference, cooking_skill, kitchen_setup, subscription_status, subscription_ends_at',
     )
     .eq('clerk_user_id', userId)
     .single();
@@ -43,7 +49,7 @@ export async function POST(request: NextRequest) {
   }
 
   // 3 — paid gate
-  if ((user as { subscription_status?: string }).subscription_status !== 'paid') {
+  if (!isPaid(user as { subscription_status?: string; subscription_ends_at?: string | null })) {
     return NextResponse.json(
       { error: 'Yeh feature premium mein hai 🌟' },
       { status: 403 },
@@ -108,16 +114,15 @@ export async function POST(request: NextRequest) {
   });
 
   // Regional hint for YouTube search query — surfaces region-appropriate videos.
-  const regionHint =
-    userCtx.preferred_region && !['pan-north-indian', null].includes(userCtx.preferred_region)
-      ? userCtx.preferred_region
-      : '';
+  // 'any' / pan-north-indian / null → no hint (never put 'any' in a query).
+  const regionHint = regionLabel(userCtx.preferred_region) ?? '';
 
   const query = buildHinglishQuery(ingredients);
 
   let result;
   try {
-    result = await searchRecipes(query, userCtx, userId);
+    // cooking_history is keyed by users.id (UUID), not the Clerk id.
+    result = await searchRecipes(query, userCtx, { userUuid: (user as { id: string }).id });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[bacha-hua] searchRecipes error:', msg);
@@ -187,6 +192,8 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[bacha-hua] generateRecipe error:', msg);
+    // Generation/save failed — give the ai-gen quota back.
+    await refundRateLimit(userId, 'ai-gen');
     return NextResponse.json(
       { error: 'Arti abhi soch nahi paa rahi, dobara try karein' },
       { status: 500 },

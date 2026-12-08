@@ -34,11 +34,15 @@ const withPWA = withPWAInit({
   disable: process.env.NODE_ENV === "development",
   register: true,
   reloadOnOnline: true,
-  cacheOnFrontEndNav: true,
+  // Was true: copied every visited page (personalised HTML/RSC) into a
+  // "pages" cache. Off — app pages are per-user and must not persist.
+  cacheOnFrontEndNav: false,
   workboxOptions: {
     skipWaiting: true,
     // Custom Web Push handlers (push + notificationclick) live in this static file.
     importScripts: ["/push-sw.js"],
+    // NOTE: urlPattern functions are stringified into the generated sw.js —
+    // they must not reference anything outside their own body.
     runtimeCaching: [
       {
         // Search API — NEVER cache (always fresh; prevents stale-SW mobile bug)
@@ -46,18 +50,25 @@ const withPWA = withPWAInit({
         handler: "NetworkOnly",
       },
       {
-        // All other API routes — network first with timeout fallback
-        urlPattern: /\/api\/.*/,
-        handler: "NetworkFirst",
-        options: {
-          cacheName: "api-cache",
-          networkTimeoutSeconds: 10,
-          expiration: { maxEntries: 16, maxAgeSeconds: 86400 },
-        },
+        // Every same-origin API route is authenticated / per-user — never
+        // cache (a NetworkFirst fallback could serve one user's data to the
+        // next person on the same phone).
+        urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+          sameOrigin && url.pathname.startsWith("/api/"),
+        handler: "NetworkOnly",
+      },
+      {
+        // App page navigations + RSC payloads are personalised — NetworkOnly.
+        urlPattern: ({ request, url, sameOrigin }: { request: Request; url: URL; sameOrigin: boolean }) =>
+          sameOrigin &&
+          (request.mode === "navigate" ||
+            request.headers.get("RSC") === "1" ||
+            url.searchParams.has("_rsc")),
+        handler: "NetworkOnly",
       },
       {
         // Static images (S3 thumbnails etc.)
-        urlPattern: /\.(?:jpg|jpeg|gif|png|svg|ico|webp)$/i,
+        urlPattern: /\.(?:jpg|jpeg|gif|png|svg|ico|webp|avif)$/i,
         handler: "StaleWhileRevalidate",
         options: { cacheName: "static-image-assets", expiration: { maxEntries: 64, maxAgeSeconds: 86400 } },
       },
@@ -68,8 +79,11 @@ const withPWA = withPWAInit({
         options: { cacheName: "google-fonts", expiration: { maxEntries: 10, maxAgeSeconds: 31536000 } },
       },
       {
-        // Everything else — network first
-        urlPattern: /^https?.*/,
+        // Remaining same-origin static assets (JS/CSS chunks, fonts, json) —
+        // network first. Cross-origin requests (Clerk, Razorpay, analytics)
+        // are deliberately NOT cached.
+        urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+          sameOrigin && !url.pathname.startsWith("/api/"),
         handler: "NetworkFirst",
         options: {
           cacheName: "others",

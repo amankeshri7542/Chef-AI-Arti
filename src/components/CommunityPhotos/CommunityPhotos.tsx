@@ -31,7 +31,7 @@ export default function CommunityPhotos({ recipeId }: Props) {
   return (
     <>
       <section>
-        <p className="mb-2 text-[13px] font-medium text-[#806244]">
+        <p className="mb-2 text-[13px] font-medium text-muted">
           Logon ne banaya ❤️ <span className="ml-1">({photos.length})</span>
         </p>
 
@@ -64,7 +64,7 @@ export default function CommunityPhotos({ recipeId }: Props) {
           <button
             type="button"
             onClick={() => setLightbox(null)}
-            aria-label="Band karo"
+            aria-label="Band karein"
             className="absolute right-4 top-4 flex h-12 w-12 items-center justify-center rounded-full text-white text-xl"
             style={{ background: 'rgba(255,255,255,0.15)' }}
           >
